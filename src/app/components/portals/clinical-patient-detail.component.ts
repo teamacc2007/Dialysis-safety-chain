@@ -10,6 +10,7 @@ import {
   INPUT_CLS,
   INVESTIGATION_TESTS,
   MANDATORY_TESTS,
+  NurseFormData,
   PANEL_CLS,
   PRIMARY_CLS,
   Booking as BookingType,
@@ -31,6 +32,7 @@ import { ClinicalStatusComponent } from '../shared/badge.component';
 import { ClinicalSchedulingModalComponent } from '../shared/clean-scheduling-calendar.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
+import { NursePatientFormComponent } from './nurse-patient-form.component';
 
 @Component({
   selector: 'app-clinical-patient-detail',
@@ -41,6 +43,7 @@ import { IconComponent } from '../shared/icon.component';
     ClinicalStatusComponent,
     DialogComponent,
     ClinicalSchedulingModalComponent,
+    NursePatientFormComponent,
     SafeUrlPipe,
   ],
   template: `
@@ -132,7 +135,7 @@ import { IconComponent } from '../shared/icon.component';
       <!-- Compact Horizontal Section Tabs -->
       <div role="tablist" aria-label="Patient clinical sections" class="flex flex-nowrap gap-2 overflow-x-auto pb-1">
         @for (label of tabs; track label; let i = $index) {
-          @if (!(patient().pathway === 'Emergency' && i === 2)) {
+          @if (!(patient().pathway === 'Emergency' && i === 2) && (i !== 5 || isNurse())) {
             <button
               type="button"
               role="tab"
@@ -179,7 +182,35 @@ import { IconComponent } from '../shared/icon.component';
           </form>
         }
 
-        @if (!isReadOnly()) {
+        @if (isNurse()) {
+          <section [class]="cardCls + ' border-[#e6cdd5] bg-[#fbf5f7]'">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-lg font-semibold">Form</h3>
+                <p class="mt-1 text-sm text-slate-700">
+                  @if (patient().nurseForm?.status === 'submitted') {
+                    Submitted
+                    @if (patient().nurseForm?.submittedAt) {
+                      · {{ formatDate(patient().nurseForm!.submittedAt!) }}
+                    }
+                  } @else if (patient().nurseForm?.lastSavedAt) {
+                    Saved · {{ formatDate(patient().nurseForm!.lastSavedAt!) }}
+                  } @else {
+                    Complete nursing pre-dialysis, intradialytic, post-dialysis, and longitudinal documentation.
+                  }
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" [class]="btnCls" (click)="tab.set(1)">Enter Vitals</button>
+                <button type="button" [class]="primaryCls" (click)="tab.set(5)">
+                  {{ patient().nurseForm?.status === 'submitted' ? 'View Submitted Form' : 'Open Form' }}
+                </button>
+              </div>
+            </div>
+          </section>
+        }
+
+        @if (isDoctor() || role() === 'OPD') {
           <section [class]="cardCls + ' border-[#e6cdd5] bg-[#fbf5f7]'">
             <h3 class="mb-3 text-lg font-semibold">Next Clinical Action</h3>
             @if (isDoctor()) {
@@ -274,13 +305,17 @@ import { IconComponent } from '../shared/icon.component';
           <h3 class="mb-3 text-lg font-semibold">Vitals &amp; Vascular Access</h3>
           <p class="mb-3 text-sm font-medium text-slate-600">
             {{
-              patient().vitalsSource === 'Demo'
-                ? 'Illustrative vitals for this scheduled demonstration record.'
+              patient().vitalsSource === 'Nurse'
+                ? 'Vitals entered by Nurse' + (patient().vitalsRecordedAt ? ' · ' + formatDate(patient().vitalsRecordedAt!) : '') + '.'
                 : patient().vitalsSource === 'Doctor'
                   ? 'Vitals entered by Doctor' + (patient().vitalsRecordedAt ? ' · ' + formatDate(patient().vitalsRecordedAt!) : '') + '.'
-                  : patient().vitals
-                    ? 'Previously recorded vitals.'
-                    : 'Vitals must be entered and saved by the Doctor.'
+                  : patient().vitalsSource === 'Demo'
+                    ? (isNurse() ? 'Illustrative baseline vitals. Enter or update current vitals below.' : 'Illustrative vitals for this scheduled demonstration record.')
+                    : patient().vitals
+                      ? 'Previously recorded vitals.'
+                      : isNurse()
+                        ? 'Enter pre-dialysis vitals and save.'
+                        : 'Vitals must be entered and saved by the Doctor or Nurse.'
             }}
           </p>
           <div class="grid gap-3 lg:grid-cols-3">
@@ -290,12 +325,13 @@ import { IconComponent } from '../shared/icon.component';
                 @for (item of hemoFields; track item.key) {
                   <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
                     {{ item.label }}
-                    @if (isDoctor() && !isVitalsValid()) {
+                    @if (canEditVitals()) {
                       <input
                         [attr.aria-label]="item.label"
                         [name]="item.key"
                         [class]="inputCls"
-                        [ngModel]="vitals()[item.key]"
+                        [placeholder]="item.placeholder"
+                        [ngModel]="vitals()[item.key] || ''"
                         (ngModelChange)="updateVital(item.key, $event)"
                       />
                     } @else {
@@ -312,7 +348,7 @@ import { IconComponent } from '../shared/icon.component';
                 @for (item of weightFields; track item.key) {
                   <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
                     {{ item.label }}
-                    @if (isDoctor() && !isVitalsValid()) {
+                    @if (canEditVitals()) {
                       <input
                         [attr.aria-label]="item.label"
                         [name]="item.key"
@@ -341,7 +377,7 @@ import { IconComponent } from '../shared/icon.component';
               <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
                 Access Type
                 <select
-                  [disabled]="isReadOnly()"
+                  [disabled]="!canEditAccess()"
                   [class]="inputCls"
                   [ngModel]="access()"
                   (ngModelChange)="access.set($event)"
@@ -351,21 +387,23 @@ import { IconComponent } from '../shared/icon.component';
                   }
                 </select>
               </label>
-              @if (!isReadOnly()) {
-                <button type="button" [class]="btnCls + ' mt-4'" (click)="save({ access: access() }, 'Vascular access updated.')">
-                  Update Access
-                </button>
-              }
-              @if (isDoctor() && !isVitalsValid()) {
-                <button
-                  type="button"
-                  [class]="primaryCls + ' mt-3 ml-2'"
-                  [disabled]="!canSaveVitals()"
-                  (click)="saveDoctorVitals()"
-                >
-                  Save Vitals
-                </button>
-              }
+              <div class="mt-4 flex flex-wrap gap-2">
+                @if (canEditAccess()) {
+                  <button type="button" [class]="btnCls" (click)="save({ access: access() }, 'Vascular access updated.')">
+                    Update Access
+                  </button>
+                }
+                @if (canEditVitals()) {
+                  <button
+                    type="button"
+                    [class]="primaryCls"
+                    [disabled]="!canSaveVitals()"
+                    (click)="saveClinicalVitals()"
+                  >
+                    Save Vitals
+                  </button>
+                }
+              </div>
             </div>
           </div>
         </section>
@@ -799,6 +837,17 @@ import { IconComponent } from '../shared/icon.component';
         </section>
       }
 
+      <!-- Tab 5: Nurse Form -->
+      @if (tab() === 5 && isNurse()) {
+        <app-nurse-patient-form
+          [patient]="patient()"
+          [machines]="machines()"
+          [bookings]="bookings()"
+          (saveForm)="saveNurseForm($event)"
+          (openVitals)="tab.set(1)"
+        />
+      }
+
       <!-- Scheduling Dialog -->
       @if (scheduling()) {
         <app-clinical-scheduling-modal
@@ -931,7 +980,15 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly prescriptionNote = signal('');
   readonly orderIds = signal<Record<string, string>>({});
   readonly access = signal('AV Fistula');
-  readonly vitals = signal({ bp: '', pulse: '', spo2: '', dry: '', arrival: '' });
+  readonly vitals = signal<{ bp: string; pulse: string; spo2: string; dry: string; arrival: string; temperature?: string; rr?: string }>({
+    bp: '',
+    pulse: '',
+    spo2: '',
+    dry: '',
+    arrival: '',
+    temperature: '',
+    rr: '',
+  });
   readonly screening = signal<Record<string, string>>({ 'Anti-HCV': '', HBsAg: '', HIV: '' });
   readonly note = signal('');
   readonly message = signal('');
@@ -960,15 +1017,18 @@ export class ClinicalPatientDetailComponent implements OnInit {
     'Prescribe Reports & Documents',
     'Clearance & Schedule',
     'Critical alert and complications',
+    'Form',
   ];
   readonly investigationTests = INVESTIGATION_TESTS;
   readonly clinicalPools = CLINICAL_POOLS;
   readonly accessTypes = ['Not recorded', 'AV Fistula', 'AV Graft', 'Permcath', 'Temporary CVC'];
   readonly screeningKeys = ['Anti-HCV', 'HBsAg', 'HIV'];
-  readonly hemoFields: { label: string; key: 'bp' | 'pulse' | 'spo2' }[] = [
-    { label: 'Blood Pressure (mmHg)', key: 'bp' },
-    { label: 'Pulse (bpm)', key: 'pulse' },
-    { label: 'SpO₂ (%)', key: 'spo2' },
+  readonly hemoFields: { label: string; key: 'bp' | 'pulse' | 'spo2' | 'temperature' | 'rr'; placeholder: string }[] = [
+    { label: 'Blood Pressure (mmHg)', key: 'bp', placeholder: 'e.g. 128/82' },
+    { label: 'Pulse (bpm)', key: 'pulse', placeholder: 'e.g. 76' },
+    { label: 'SpO₂ (%)', key: 'spo2', placeholder: 'e.g. 98' },
+    { label: 'Temperature (°C / °F)', key: 'temperature', placeholder: 'e.g. 36.8°C' },
+    { label: 'Respiratory Rate (/min)', key: 'rr', placeholder: 'e.g. 18' },
   ];
   readonly weightFields: { label: string; key: 'dry' | 'arrival' }[] = [
     { label: 'Dry Weight (kg)', key: 'dry' },
@@ -976,10 +1036,13 @@ export class ClinicalPatientDetailComponent implements OnInit {
   ];
 
   isDoctor = () => this.role() === 'Doctor';
-  isReadOnly = () => this.role() === 'Technician' || this.role() === 'Admin' || this.role() === 'Nurse';
+  isNurse = () => this.role() === 'Nurse';
+  isReadOnly = () => this.role() === 'Technician' || this.role() === 'Admin';
   inpatient = () => isInpatientRecord(this.patient());
   isDemographicsValid = () => validDemographics(this.patient());
   isVitalsValid = () => validVitals(this.patient().vitals);
+  canEditVitals = () => (this.isDoctor() && !this.isVitalsValid()) || this.isNurse();
+  canEditAccess = () => this.isDoctor() || this.role() === 'OPD' || this.isNurse();
   canPrescribe = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && this.patient().status === 'New Consultation';
   canUpload = () => this.role() === 'OPD' && this.patient().pathway !== 'Emergency' && this.patient().status === 'Awaiting Reports';
   canClear = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && ['Awaiting Reports', 'Reports Uploaded'].includes(this.patient().status);
@@ -1035,7 +1098,9 @@ export class ClinicalPatientDetailComponent implements OnInit {
     this.prescriptionNote.set(p.prescriptionNote || '');
     this.orderIds.set(Object.fromEntries(Object.entries(p.uploads).map(([t, r]) => [t, r.orderId || ''])));
     this.access.set(p.access || 'AV Fistula');
-    this.vitals.set(p.vitals ? { ...p.vitals } : { bp: '', pulse: '', spo2: '', dry: '', arrival: '' });
+    this.vitals.set(
+      p.vitals ? { temperature: '', rr: '', ...p.vitals } : { bp: '', pulse: '', spo2: '', dry: '', arrival: '', temperature: '', rr: '' }
+    );
     this.screening.set(
       Object.fromEntries(this.screeningKeys.map(t => [t, ['Negative', 'Positive'].includes(p.screening[t]) ? p.screening[t] : '']))
     );
@@ -1172,15 +1237,14 @@ export class ClinicalPatientDetailComponent implements OnInit {
     if (this.diagnosis().trim()) this.save({ diagnosis: this.diagnosis().trim() }, 'Diagnosis saved by Doctor.');
   }
 
-  updateVital(key: 'bp' | 'pulse' | 'spo2' | 'dry' | 'arrival', val: string): void {
+  updateVital(key: 'bp' | 'pulse' | 'spo2' | 'dry' | 'arrival' | 'temperature' | 'rr', val: string): void {
     this.vitals.update(v => ({ ...v, [key]: val }));
   }
 
   canSaveVitals(): boolean {
     const v = this.vitals();
     return (
-      !Object.values(v).some(val => !String(val).trim()) &&
-      /^\d{2,3}\/\d{2,3}$/.test(v.bp) &&
+      /^\d{2,3}\/\d{2,3}$/.test(String(v.bp).trim()) &&
       Number(v.pulse) > 0 &&
       Number(v.spo2) > 0 &&
       Number(v.spo2) <= 100 &&
@@ -1189,18 +1253,26 @@ export class ClinicalPatientDetailComponent implements OnInit {
     );
   }
 
-  saveDoctorVitals(): void {
+  saveClinicalVitals(): void {
     if (validVitals(this.vitals())) {
+      const source = this.isNurse() ? 'Nurse' : 'Doctor';
       this.save(
         {
           vitals: { ...this.vitals() },
           access: this.access(),
-          vitalsSource: 'Doctor',
+          vitalsSource: source,
           vitalsRecordedAt: new Date().toISOString(),
         },
-        'Doctor-entered vitals saved.'
+        `${source}-entered vitals saved.`
       );
     }
+  }
+
+  saveNurseForm(nurseForm: NurseFormData): void {
+    this.save(
+      { nurseForm },
+      nurseForm.status === 'submitted' ? 'Nursing clinical form submitted.' : 'Nursing clinical form saved.'
+    );
   }
 
   selectAllMandatory(): void {

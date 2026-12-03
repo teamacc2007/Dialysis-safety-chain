@@ -227,6 +227,132 @@ export interface ClinicalVitals {
   spo2: string;
   dry: string;
   arrival: string;
+  temperature?: string;
+  rr?: string;
+}
+
+export interface OutsideDialysisRow {
+  centre: string;
+  dates: string;
+  sessions: string;
+  access: string;
+  recordAvailable: 'Yes' | 'No' | 'Pending' | '';
+}
+
+export interface ExposureHistoryRow {
+  category: string;
+  dateFacility: string;
+  source: string;
+}
+
+export interface IntradialyticObservationRow {
+  time: string;
+  bp: string;
+  pr: string;
+  rr: string;
+  spo2: string;
+}
+
+export interface MedicationAdminRow {
+  time: string;
+  medicineDose: string;
+  routeOrderRef: string;
+  administeredBy: string;
+}
+
+export interface ComplicationEscalationRow {
+  eventTime: string;
+  responseContactTime: string;
+  doctorInstructionOutcome: string;
+}
+
+export interface DischargeCriterionRow {
+  key: string;
+  label: string;
+  met: 'Yes' | 'No' | '';
+  actuals: string;
+}
+
+export interface AttendanceDeviationRow {
+  scheduledDateTime: string;
+  attendanceSession: string;
+  reasonContacted: string;
+  medicalDecisionDate: string;
+}
+
+export interface CapaLinkageRow {
+  reference: string;
+  actionDueDate: string;
+  owner: string;
+  closureEvidence: string;
+}
+
+export interface NurseFormData {
+  status: 'draft' | 'submitted';
+  lastSavedAt?: string;
+  submittedAt?: string;
+  submittedBy?: string;
+  // Section 2: A1–A2 Identification & Baseline Profile (HIS autofetch where available; editable remainder)
+  dialysisType: 'Maintenance' | 'Acute' | 'Temporary' | '';
+  referringFacility: string;
+  firstDialysisDate: string;
+  primaryRenalDiagnosis: string;
+  ckdStage: string;
+  comorbidities: string;
+  otherComorbidities: string;
+  allergies: string;
+  residualUrineOutput: string;
+  mobilityFallRisk: string;
+  nutritionConcerns: string;
+  transplantHistory: string;
+  pdHistory: string;
+  // Section 3: A3–A5 Dialysis History, Exposure & Vascular Access Master
+  outsideDialysis: OutsideDialysisRow[];
+  exposureHistory: ExposureHistoryRow[];
+  accessType: string;
+  accessSide: 'Right' | 'Left' | '';
+  anatomicalSite: string;
+  accessCreationDate: string;
+  lastAccessAssessmentDate: string;
+  accessThrillBruit: string;
+  priorAccessEvents: string;
+  // Section 4: Pre-Dialysis Nursing Assessment (Vitals excluded -> handled in Vitals & Vascular Access tab)
+  senderName: string;
+  senderRelation: string;
+  senderContact: string;
+  preDialysisAccessCheck: string;
+  painScoreSiteOnset: string;
+  symptoms: string;
+  abnormalLabs: string;
+  pendingInfectionScreen: string;
+  nextDueDate: string;
+  hiccFollowUpDue: string;
+  // Section 5: Intradialytic Observations, Medications & Complications
+  intradialyticRows: IntradialyticObservationRow[];
+  medicationRows: MedicationAdminRow[];
+  complicationRows: ComplicationEscalationRow[];
+  // Section 6: Post-Dialysis Assessment, Disposition & Discharge Criteria
+  hdFinished: string;
+  actualDuration: string;
+  postWeight: string;
+  ufTargetVsAchieved: string;
+  postBp: string;
+  postPr: string;
+  postTemp: string;
+  postRr: string;
+  postSpo2: string;
+  accessHaemostasis: string;
+  complicationResolved: 'Y' | 'N' | 'NA' | '';
+  medicalReviewRequired: 'Y' | 'N' | '';
+  clinicallyStable: 'Y' | 'N' | '';
+  dischargeDecision: string;
+  postPendingTests: string;
+  nextHdInstructions: string;
+  patientAdvice: string;
+  dischargeCriteria: DischargeCriterionRow[];
+  // Section 7: E2 Missed Dialysis Deviations & E3 CAPA Linkage
+  attendanceDeviations: AttendanceDeviationRow[];
+  capaLinkage: CapaLinkageRow[];
 }
 
 export interface ClinicalRecord {
@@ -267,7 +393,7 @@ export interface ClinicalRecord {
   requestedAt?: string;
   reportsSubmittedAt?: string;
   vitals: ClinicalVitals | null;
-  vitalsSource?: 'Doctor' | 'Demo';
+  vitalsSource?: 'Doctor' | 'Nurse' | 'Demo';
   vitalsRecordedAt?: string;
   screening: Record<string, string>;
   schedule?: string;
@@ -276,6 +402,7 @@ export interface ClinicalRecord {
   clearedWithPendingReports?: boolean;
   clearedAt?: string;
   completedAt?: string;
+  nurseForm?: NurseFormData;
 }
 
 export interface IntakeSlot {
@@ -820,13 +947,13 @@ export function normalizeClinicalRecords(records: ClinicalRecord[]): ClinicalRec
       record.age = known.age;
       record.sex = known.sex;
     }
-    if (record.status === 'New Consultation' && record.vitalsSource !== 'Doctor') {
+    if (record.status === 'New Consultation' && record.vitalsSource !== 'Doctor' && record.vitalsSource !== 'Nurse') {
       record.vitals = null;
       record.vitalsSource = undefined;
       record.vitalsRecordedAt = undefined;
     }
     const demoVitals = queueSeed?.vitals || CLINICAL_SEEDS.find(seed => seed.id === record.id)?.vitals;
-    if (record.status !== 'New Consultation' && record.vitalsSource !== 'Doctor' && !validVitals(record.vitals) && demoVitals) {
+    if (record.status !== 'New Consultation' && record.vitalsSource !== 'Doctor' && record.vitalsSource !== 'Nurse' && !validVitals(record.vitals) && demoVitals) {
       record.vitals = demoVitals;
       record.vitalsSource = 'Demo';
     }
