@@ -373,11 +373,14 @@ export class ClinicalIntakeComponent {
   imports: [ClinicalStatusComponent],
   template: `
     <div class="overflow-x-auto">
-      <table class="w-full min-w-[900px] table-fixed border-separate border-spacing-0 text-center text-sm [&_thead]:bg-[#f8f5f7] [&_th]:border-b [&_th]:border-[#e9e3e7] [&_th]:py-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-[0.035em] [&_th]:text-slate-600 [&_td]:py-4 [&_td]:break-words [&_th]:break-words [&_tbody_tr]:transition-colors [&_tbody_tr:not([class*='bg-']):nth-child(even)]:bg-[#fcfbfc] [&_tbody_tr:not([class*='bg-']):hover]:bg-[#faf4f6]">
+      <table
+        class="w-full min-w-[900px] border-separate border-spacing-0 text-center text-sm [&_thead]:bg-[#f8f5f7] [&_th]:border-b [&_th]:border-[#e9e3e7] [&_th]:py-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-[0.035em] [&_th]:text-slate-600 [&_td]:py-4 [&_td]:break-words [&_tbody_tr]:transition-colors [&_tbody_tr:not([class*='bg-']):nth-child(even)]:bg-[#fcfbfc] [&_tbody_tr:not([class*='bg-']):hover]:bg-[#faf4f6]"
+        [class.min-w-[1060px]]="showFormStatus()"
+      >
         <caption class="sr-only">OPD patient actions, contacts, Doctor assignment, and clinical alerts</caption>
         <thead class="bg-slate-50 text-xs text-slate-600">
           <tr>
-            @for (h of headers; track h) {
+            @for (h of headers(); track h) {
               <th scope="col" class="px-2 py-3 text-center font-medium">{{ h }}</th>
             }
           </tr>
@@ -387,10 +390,14 @@ export class ClinicalIntakeComponent {
             <tr
               [class]="
                 'border-t align-middle ' +
-                (hasConcern(p) ? 'border-red-200 bg-red-50' : 'border-slate-100')
+                (hasConcern(p)
+                  ? 'border-red-200 bg-red-50'
+                  : showFormStatus() && p.nurseForm?.flagged
+                    ? 'border-amber-200 bg-amber-50/40'
+                    : 'border-slate-100')
               "
             >
-              <td class="px-2 py-3">
+              <td [class]="'px-2 py-3 ' + (showFormStatus() && p.nurseForm?.flagged ? 'border-l-4 border-l-amber-500' : '')">
                 <a
                   [href]="'#patient-' + p.id"
                   [attr.aria-label]="'View ' + p.name + ', ' + p.id"
@@ -400,6 +407,27 @@ export class ClinicalIntakeComponent {
                   <span class="font-mono">{{ p.id }}</span>
                   <span class="font-semibold">{{ p.name }}</span>
                 </a>
+                @if (showFormStatus() && p.nurseForm?.flagged) {
+                  <div
+                    class="mx-auto mt-1.5 flex max-w-44 items-start gap-1.5 rounded-xl border border-amber-200 bg-linear-to-r from-amber-50 to-orange-50/80 px-2.5 py-1.5 text-left shadow-xs"
+                    [attr.title]="p.nurseForm?.flagComment || 'Flagged reminder'"
+                  >
+                    <svg viewBox="0 0 24 24" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true">
+                      <path d="M5 3v18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                      <path
+                        d="M6 4.5h12.2a1 1 0 0 1 .8 1.6l-2.3 3.1a1 1 0 0 0 0 1.2l2.3 3.1a1 1 0 0 1-.8 1.6H6z"
+                        fill="currentColor"
+                        fill-opacity="0.28"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    <span class="line-clamp-2 break-words text-[11px] font-medium leading-4 text-amber-950">
+                      {{ p.nurseForm?.flagComment || 'Reminder set' }}
+                    </span>
+                  </div>
+                }
               </td>
               <td class="px-2 py-3">{{ p.age ? p.age + '/' + shortSex(p.sex) : '—' }}</td>
               <td class="px-2 py-3 text-slate-700">{{ p.phone || 'Not recorded' }}</td>
@@ -419,6 +447,22 @@ export class ClinicalIntakeComponent {
                 </span>
               </td>
               <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
+              @if (showFormStatus()) {
+                <td class="px-2 py-3">
+                  <span
+                    [class]="
+                      'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ' +
+                      (p.nurseForm?.status === 'submitted'
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : p.nurseForm?.lastSavedAt
+                          ? 'bg-amber-50 text-amber-900'
+                          : 'bg-slate-100 text-slate-700')
+                    "
+                  >
+                    {{ p.nurseForm?.status === 'submitted' ? 'Submitted' : p.nurseForm?.lastSavedAt ? 'Saved' : 'Not Started' }}
+                  </span>
+                </td>
+              }
               <td class="max-w-56 px-2 py-3 text-slate-700">{{ p.complication || seedComplication(p) || 'Not recorded' }}</td>
               <td class="max-w-64 whitespace-pre-wrap px-2 py-3 text-slate-700">{{ criticalAlert(p) || 'No critical alerts' }}</td>
             </tr>
@@ -430,20 +474,26 @@ export class ClinicalIntakeComponent {
 })
 export class OpdActionTableComponent {
   readonly records = input.required<ClinicalRecord[]>();
+  readonly showFormStatus = input<boolean>(false);
   readonly openPatient = output<string>();
 
-  readonly headers = [
-    'UHID / NAME',
-    'AGE / GENDER',
-    'PHONE NUMBER',
-    'ATTENDER NAME / NO.',
-    'DOCTOR',
-    'REQUIRED REPORTS',
-    'SUBMITTED REPORTS',
-    'STATUS',
-    'COMPLICATION',
-    'CRITICAL ALERT',
-  ];
+  readonly headers = computed(() => {
+    const cols = [
+      'UHID / NAME',
+      'AGE / GENDER',
+      'PHONE NUMBER',
+      'ATTENDER NAME / NO.',
+      'DOCTOR',
+      'REQUIRED REPORTS',
+      'SUBMITTED REPORTS',
+      'STATUS',
+    ];
+    if (this.showFormStatus()) {
+      cols.push('FORM STATUS');
+    }
+    cols.push('COMPLICATION', 'CRITICAL ALERT');
+    return cols;
+  });
 
   shortSex = (s: string) => (s === 'Male' ? 'M' : s === 'Female' ? 'F' : s === 'Other' ? 'O' : s);
   seedDoctor = (p: ClinicalRecord) => CLINICAL_SEEDS.find(s => s.id === p.id)?.doctor;
@@ -744,7 +794,7 @@ export class NurseAllPatientsComponent {
 @Component({
   selector: 'app-nurse-patient-queue',
   standalone: true,
-  imports: [FormsModule, OpdActionTableComponent, ClinicalPatientDetailComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -758,30 +808,57 @@ export class NurseAllPatientsComponent {
       />
     } @else {
       <div class="space-y-4">
+        <div aria-label="Pending form status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          @for (tile of statusTiles(); track tile.key) {
+            <button
+              type="button"
+              [attr.aria-pressed]="statusFilter() === tile.key"
+              (click)="toggleStatusFilter(tile.key)"
+              [class]="
+                panelCls +
+                ' flex min-h-28 flex-col justify-between gap-3 p-4 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                (statusFilter() === tile.key ? 'border-[#6B1D2F] bg-[#fcf6f8] ring-1 ring-[#6B1D2F]' : '')
+              "
+            >
+              <span class="flex justify-between gap-2">
+                <span class="text-sm font-medium text-slate-600">{{ tile.label }}</span>
+                <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
+                  <app-icon [name]="tile.icon" className="h-4 w-4" />
+                </span>
+              </span>
+              <span class="text-2xl font-semibold">{{ tile.count }}</span>
+            </button>
+          }
+        </div>
+
         <section [class]="panelCls + ' overflow-hidden'">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
             <div class="flex flex-wrap items-center gap-3">
-              <h2 class="font-semibold">Patient action queue</h2>
+              <h2 class="font-semibold">Pending Nursing Form Queue</h2>
               <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
-                {{ visible().length }} patients
+                {{ visible().length }} {{ visible().length === 1 ? 'patient' : 'patients' }}
               </span>
             </div>
-            <input
-              aria-label="Search nurse patient queue"
-              placeholder="Search patient name or ID..."
-              [class]="inputCls + ' md:w-64'"
-              [ngModel]="query()"
-              (ngModelChange)="query.set($event)"
-            />
+            <div class="flex flex-wrap gap-2">
+              <input
+                aria-label="Search nurse patient queue"
+                placeholder="Search patient name or ID..."
+                [class]="inputCls + ' md:w-64'"
+                [ngModel]="query()"
+                (ngModelChange)="query.set($event)"
+              />
+            </div>
           </div>
 
-          <app-opd-action-table [records]="visible()" (openPatient)="selectedId.set($event)" />
+          <app-opd-action-table [records]="visible()" [showFormStatus]="true" (openPatient)="selectedId.set($event)" />
 
           @if (!visible().length) {
-            <p class="p-8 text-center text-sm text-slate-600">No patient records match your search.</p>
+            <p class="p-8 text-center text-sm text-slate-600">
+              {{ pendingRecords().length ? 'No pending-form patients match the selected filter.' : 'All patient nursing forms have been submitted.' }}
+            </p>
           }
           <p class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-            Showing all {{ visible().length }} of {{ state.clinicalRecords().length }} patient records
+            Showing {{ visible().length }} of {{ pendingRecords().length }} patients with incomplete nursing forms
           </p>
         </section>
       </div>
@@ -791,17 +868,55 @@ export class NurseAllPatientsComponent {
 export class NursePatientQueueComponent {
   readonly state = inject(DialysisStateService);
   readonly query = signal('');
+  readonly statusFilter = signal('All');
   readonly selectedId = signal('');
 
   readonly panelCls = PANEL_CLS;
   readonly inputCls = INPUT_CLS;
 
+  private readonly statusMeta: { status: ClinicalRecord['status']; icon: string; tone: string }[] = [
+    { status: 'Scheduled', icon: 'calendar', tone: 'text-blue-700' },
+    { status: 'In Session', icon: 'machine', tone: 'text-indigo-700' },
+    { status: 'Pending Schedule', icon: 'clock', tone: 'text-purple-700' },
+    { status: 'Reports Uploaded', icon: 'check', tone: 'text-emerald-700' },
+    { status: 'Awaiting Reports', icon: 'shield', tone: 'text-red-700' },
+    { status: 'New Consultation', icon: 'log', tone: 'text-amber-700' },
+    { status: 'Completed', icon: 'check', tone: 'text-slate-700' },
+  ];
+
   readonly selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
 
-  readonly visible = computed(() => {
-    const q = this.query().toLowerCase();
-    return this.state
-      .clinicalRecords()
-      .filter(p => `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q));
+  readonly pendingRecords = computed(() =>
+    this.state.clinicalRecords().filter(p => p.nurseForm?.status !== 'submitted')
+  );
+
+  readonly statusTiles = computed(() => {
+    const pending = this.pendingRecords();
+    const tiles: { key: string; label: string; count: number; icon: string; tone: string }[] = [
+      { key: 'All', label: 'All Pending', count: pending.length, icon: 'users', tone: 'text-[#6B1D2F]' },
+    ];
+    for (const meta of this.statusMeta) {
+      const count = pending.filter(p => p.status === meta.status).length;
+      if (count > 0) {
+        tiles.push({ key: meta.status, label: meta.status, count, icon: meta.icon, tone: meta.tone });
+      }
+    }
+    return tiles;
   });
+
+  readonly visible = computed(() => {
+    const f = this.statusFilter();
+    const q = this.query().toLowerCase();
+    return this.pendingRecords().filter(
+      p => (f === 'All' || p.status === f) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q)
+    );
+  });
+
+  toggleStatusFilter(key: string): void {
+    if (key === 'All') {
+      this.statusFilter.set('All');
+      return;
+    }
+    this.statusFilter.update(curr => (curr === key ? 'All' : key));
+  }
 }

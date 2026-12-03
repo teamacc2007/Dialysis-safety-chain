@@ -30,6 +30,7 @@ const ICON_PATHS: Record<string, string> = {
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   messages: 'M21 11a7 7 0 0 1-7 7H8l-5 3v-6a7 7 0 0 1 0-10 10 10 0 0 1 14 0 7 7 0 0 1 4 6Z M7 9h10 M7 13h6',
   inbox: 'M4 4h16l2 10v6H2v-6L4 4Z M2 14h6l2 3h4l2-3h6 M8 8h8',
+  flag: 'M4 22V4 M4 4c4-1 5 1 9 0s5-1 7 0v10c-2-1-3 0-7 0s-5-1-9 0',
 };
 
 @Component({

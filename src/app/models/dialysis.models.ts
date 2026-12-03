@@ -292,6 +292,9 @@ export interface NurseFormData {
   lastSavedAt?: string;
   submittedAt?: string;
   submittedBy?: string;
+  flagged?: boolean;
+  flagComment?: string;
+  flaggedAt?: string;
   // Section 2: A1–A2 Identification & Baseline Profile (HIS autofetch where available; editable remainder)
   dialysisType: 'Maintenance' | 'Acute' | 'Temporary' | '';
   referringFacility: string;

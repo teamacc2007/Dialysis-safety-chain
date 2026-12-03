@@ -148,38 +148,173 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
     <div class="space-y-4">
       <!-- Top Form Status & Section Selector -->
       <section [class]="panelCls + ' p-4 md:p-5'">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h3 class="text-lg font-semibold text-slate-900">Nursing Clinical Form</h3>
-            @if (isFrozen()) {
-              <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-                <app-icon name="lock" className="h-3.5 w-3.5" />Submitted
-              </span>
-            } @else if (patient().nurseForm?.lastSavedAt) {
-              <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
-                <app-icon name="clock" className="h-3.5 w-3.5" />Saved
-              </span>
-            } @else {
-              <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                Not Started
-              </span>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h3 class="text-lg font-semibold text-slate-900">Nursing Clinical Form</h3>
+              @if (isFrozen()) {
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+                  <app-icon name="lock" className="h-3.5 w-3.5" />Submitted
+                </span>
+              } @else if (patient().nurseForm?.lastSavedAt) {
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
+                  <app-icon name="clock" className="h-3.5 w-3.5" />Saved
+                </span>
+              } @else {
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                  Not Started
+                </span>
+              }
+              @if (form().flagged) {
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
+                  <app-icon name="flag" className="h-3.5 w-3.5 text-amber-700" />Flagged
+                </span>
+              }
+            </div>
+            @if (isFrozen() || patient().nurseForm?.lastSavedAt) {
+              <p class="mt-1.5 text-sm text-slate-600">
+                @if (isFrozen()) {
+                  Submitted by {{ patient().nurseForm?.submittedBy || 'Nurse' }}
+                  @if (patient().nurseForm?.submittedAt) {
+                    on {{ formatTime(patient().nurseForm!.submittedAt!) }}
+                  }
+                  · All fields are locked.
+                } @else if (patient().nurseForm?.lastSavedAt) {
+                  <span class="font-medium text-slate-700">Last saved {{ formatTime(patient().nurseForm!.lastSavedAt!) }}.</span>
+                }
+              </p>
             }
           </div>
-          <p class="mt-1.5 text-sm text-slate-600">
-            @if (isFrozen()) {
-              Submitted by {{ patient().nurseForm?.submittedBy || 'Nurse' }}
-              @if (patient().nurseForm?.submittedAt) {
-                on {{ formatTime(patient().nurseForm!.submittedAt!) }}
+
+          @if (!isFrozen()) {
+            <button
+              type="button"
+              (click)="openFlagEditor()"
+              [attr.aria-expanded]="flagEditorOpen()"
+              [attr.aria-label]="form().flagged ? 'Edit reminder flag' : 'Set reminder flag'"
+              [attr.title]="form().flagged ? 'Edit or clear reminder flag' : 'Set reminder flag for pending fields'"
+              [class]="
+                'relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 cursor-pointer ' +
+                (form().flagged
+                  ? 'border-amber-400 bg-linear-to-br from-amber-500 to-orange-500 text-white shadow-sm hover:from-amber-600 hover:to-orange-600'
+                  : 'border-slate-200 bg-white text-[#6B1D2F] shadow-xs hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700')
+              "
+            >
+              <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true">
+                <path d="M5 3v18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                <path
+                  d="M6 4.5h12.2a1 1 0 0 1 .8 1.6l-2.3 3.1a1 1 0 0 0 0 1.2l2.3 3.1a1 1 0 0 1-.8 1.6H6z"
+                  fill="currentColor"
+                  [attr.fill-opacity]="form().flagged ? '0.92' : '0.18'"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              @if (form().flagged) {
+                <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                  <span class="relative inline-flex h-3 w-3 rounded-full border-2 border-white bg-emerald-500"></span>
+                </span>
               }
-              · All fields are locked.
-            } @else {
-              Patient, machine, technician, and laboratory details remain locked. Save as you work; once submitted, the form cannot be edited.
-              @if (patient().nurseForm?.lastSavedAt) {
-                <span class="font-medium text-slate-700">Last saved {{ formatTime(patient().nurseForm!.lastSavedAt!) }}.</span>
-              }
-            }
-          </p>
+            </button>
+          }
         </div>
+
+        @if (form().flagged && !flagEditorOpen()) {
+          <div class="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 border-l-4 border-l-amber-500 bg-linear-to-r from-amber-50/90 via-orange-50/40 to-white px-4 py-3 shadow-xs">
+            <div class="flex min-w-0 items-start gap-3">
+              <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+                <svg viewBox="0 0 24 24" class="h-4 w-4" aria-hidden="true">
+                  <path d="M5 3v18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  <path d="M6 4.5h12.2a1 1 0 0 1 .8 1.6l-2.3 3.1a1 1 0 0 0 0 1.2l2.3 3.1a1 1 0 0 1-.8 1.6H6z" fill="currentColor" fill-opacity="0.9" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-xs font-bold uppercase tracking-wider text-amber-900">Pending Fields Reminder</p>
+                  @if (form().flaggedAt) {
+                    <span class="text-[11px] font-medium text-amber-800/80">· {{ formatTime(form().flaggedAt!) }}</span>
+                  }
+                </div>
+                <p class="mt-0.5 break-words text-sm font-medium text-amber-950">{{ form().flagComment || 'Pending fields marked for follow-up' }}</p>
+              </div>
+            </div>
+            @if (!isFrozen()) {
+              <div class="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  class="rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-50 cursor-pointer"
+                  (click)="openFlagEditor()"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  class="rounded-lg px-2.5 py-1 text-xs font-semibold text-amber-900/80 hover:bg-amber-100/70 hover:text-amber-950 cursor-pointer"
+                  (click)="clearFlagReminder()"
+                >
+                  Clear
+                </button>
+              </div>
+            }
+          </div>
+        }
+
+        @if (flagEditorOpen() && !isFrozen()) {
+          <div class="mt-3.5 space-y-3 rounded-2xl border border-amber-300 border-l-4 border-l-amber-500 bg-linear-to-br from-amber-50/80 via-orange-50/30 to-white p-4 shadow-xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500 text-white shadow-xs">
+                  <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" aria-hidden="true">
+                    <path d="M5 3v18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    <path d="M6 4.5h12.2a1 1 0 0 1 .8 1.6l-2.3 3.1a1 1 0 0 0 0 1.2l2.3 3.1a1 1 0 0 1-.8 1.6H6z" fill="currentColor" fill-opacity="0.9" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-amber-950">Mark Pending Fields Reminder</h4>
+                  <p class="text-xs text-amber-900/80">Visible below this patient’s name &amp; UHID in Patient queue</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              @for (chip of flagSuggestions; track chip) {
+                <button
+                  type="button"
+                  (click)="appendFlagChip(chip)"
+                  class="rounded-full border border-amber-200 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-900 transition hover:border-amber-400 hover:bg-amber-50 cursor-pointer"
+                >
+                  + {{ chip }}
+                </button>
+              }
+            </div>
+
+            <textarea
+              aria-label="Form flag reminder comment"
+              rows="2"
+              maxlength="300"
+              [ngModel]="flagDraftComment()"
+              (ngModelChange)="flagDraftComment.set($event)"
+              [class]="inputCls + ' min-h-16 border-amber-200 bg-white py-2 focus:border-amber-500 focus:ring-amber-500/20'"
+              placeholder="Write which sections or fields still need to be filled..."
+            ></textarea>
+
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              @if (form().flagged) {
+                <button type="button" [class]="btnCls" (click)="clearFlagReminder()">Clear Flag</button>
+              }
+              <button type="button" [class]="btnCls" (click)="flagEditorOpen.set(false)">Cancel</button>
+              <button
+                type="button"
+                [disabled]="!flagDraftComment().trim()"
+                (click)="saveFlagReminder()"
+                class="inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                <app-icon name="flag" className="h-4 w-4" />Set Flag
+              </button>
+            </div>
+          </div>
+        }
 
         @if (statusMessage()) {
           <p role="status" class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
@@ -1145,11 +1280,14 @@ export class NursePatientFormComponent {
 
   readonly activeSection = signal<'all' | SectionId>('all');
   readonly confirmSubmitOpen = signal(false);
+  readonly flagEditorOpen = signal(false);
+  readonly flagDraftComment = signal('');
   readonly statusMessage = signal('');
   readonly form = signal<NurseFormData>(this.emptyForm());
 
   readonly sections = SECTION_META;
   readonly accessSides: ('Right' | 'Left')[] = ['Right', 'Left'];
+  readonly flagSuggestions = ['Post-HD weight & UF', 'AVF creation date', 'Intradialytic readings', 'E2 deviation check', 'Discharge criteria'];
   readonly btnCls = BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;
   readonly greenCls = GREEN_CLS;
@@ -1318,12 +1456,14 @@ export class NursePatientFormComponent {
   constructor() {
     effect(() => {
       const p = this.patient();
-      const marker = `${p.id}|${p.nurseForm?.status || ''}|${p.nurseForm?.lastSavedAt || ''}|${p.nurseForm?.submittedAt || ''}`;
+      const nf = p.nurseForm;
+      const marker = `${p.id}|${nf?.status || ''}|${nf?.lastSavedAt || ''}|${nf?.submittedAt || ''}|${nf?.flagged ? '1' : '0'}|${nf?.flaggedAt || ''}`;
       if (this.lastPatientId !== p.id || this.lastSavedMarker !== marker) {
         this.lastPatientId = p.id;
         this.lastSavedMarker = marker;
         this.form.set(buildInitialForm(p, this.previousDialysisType()));
         this.statusMessage.set('');
+        this.flagEditorOpen.set(false);
       }
     });
   }
@@ -1473,6 +1613,56 @@ export class NursePatientFormComponent {
     this.form.update(curr => ({ ...curr, capaLinkage: [...curr.capaLinkage, row] }));
   }
 
+  openFlagEditor(): void {
+    if (this.isFrozen()) return;
+    this.flagDraftComment.set(this.form().flagComment || '');
+    this.flagEditorOpen.update(open => !open);
+  }
+
+  appendFlagChip(chip: string): void {
+    this.flagDraftComment.update(curr => {
+      const clean = curr.trim();
+      if (!clean) return chip;
+      if (clean.toLowerCase().includes(chip.toLowerCase())) return clean;
+      return `${clean}, ${chip}`;
+    });
+  }
+
+  saveFlagReminder(): void {
+    const comment = this.flagDraftComment().trim();
+    if (this.isFrozen() || !comment) return;
+    const now = new Date().toISOString();
+    const currentStatus = this.patient().nurseForm?.status === 'submitted' ? 'submitted' : 'draft';
+    const payload: NurseFormData = {
+      ...cloneForm(this.form()),
+      status: currentStatus,
+      flagged: true,
+      flagComment: comment,
+      flaggedAt: now,
+    };
+    this.lastSavedMarker = `${this.patient().id}|${payload.status}|${payload.lastSavedAt || ''}|${payload.submittedAt || ''}|1|${now}`;
+    this.form.set(payload);
+    this.flagEditorOpen.set(false);
+    this.saveForm.emit(payload);
+    this.statusMessage.set('Flag reminder saved.');
+  }
+
+  clearFlagReminder(): void {
+    if (this.isFrozen()) return;
+    const payload: NurseFormData = {
+      ...cloneForm(this.form()),
+      flagged: false,
+      flagComment: '',
+      flaggedAt: undefined,
+    };
+    this.lastSavedMarker = `${this.patient().id}|${payload.status}|${payload.lastSavedAt || ''}|${payload.submittedAt || ''}|0|`;
+    this.form.set(payload);
+    this.flagDraftComment.set('');
+    this.flagEditorOpen.set(false);
+    this.saveForm.emit(payload);
+    this.statusMessage.set('Flag reminder cleared.');
+  }
+
   saveDraft(): void {
     if (this.isFrozen()) return;
     const now = new Date().toISOString();
@@ -1481,7 +1671,7 @@ export class NursePatientFormComponent {
       status: 'draft',
       lastSavedAt: now,
     };
-    this.lastSavedMarker = `${this.patient().id}|draft|${now}|`;
+    this.lastSavedMarker = `${this.patient().id}|draft|${now}||${payload.flagged ? '1' : '0'}|${payload.flaggedAt || ''}`;
     this.form.set(payload);
     this.saveForm.emit(payload);
     this.statusMessage.set('Saved. You can continue editing before submitting.');
@@ -1497,7 +1687,7 @@ export class NursePatientFormComponent {
       submittedAt: now,
       submittedBy: `${this.nurseName()} (Nurse)`,
     };
-    this.lastSavedMarker = `${this.patient().id}|submitted|${now}|${now}`;
+    this.lastSavedMarker = `${this.patient().id}|submitted|${now}|${now}|${payload.flagged ? '1' : '0'}|${payload.flaggedAt || ''}`;
     this.form.set(payload);
     this.confirmSubmitOpen.set(false);
     this.saveForm.emit(payload);
