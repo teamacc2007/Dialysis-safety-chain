@@ -1,0 +1,741 @@
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import {
+  BTN_CLS,
+  Booking,
+  CLINICAL_SEEDS,
+  CLINICAL_SHIFTS,
+  ClinicalRecord,
+  INPATIENT_ADMISSIONS,
+  INPUT_CLS,
+  IntakeSlot,
+  Machine,
+  PANEL_CLS,
+  PRIMARY_CLS,
+  createSessionId,
+  freeSchedulingMachines,
+  isInpatientRecord,
+  nextSessionSequence,
+  patientCriticalAlert,
+  requiredClinicalReports,
+  submittedClinicalReports,
+  validDemographics,
+  validVitals,
+} from '../../models/dialysis.models';
+import { DialysisStateService } from '../../services/dialysis-state.service';
+import { ClinicalStatusComponent } from '../shared/badge.component';
+import { CleanSchedulingCalendarComponent } from '../shared/clean-scheduling-calendar.component';
+import { IconComponent } from '../shared/icon.component';
+import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
+
+@Component({
+  selector: 'app-clinical-intake',
+  standalone: true,
+  imports: [FormsModule, IconComponent, CleanSchedulingCalendarComponent],
+  template: `
+    <div class="space-y-5">
+      <div role="tablist" aria-label="Booking pathway" class="flex gap-2 overflow-x-auto rounded-lg bg-slate-100 p-1">
+        @for (item of pathways; track item.key) {
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="pathway() === item.key"
+            (click)="switchPathway(item.key)"
+            [class]="
+              'min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+              (pathway() === item.key ? 'bg-[#6B1D2F] text-white' : 'text-slate-700')
+            "
+          >
+            {{ item.label }}
+          </button>
+        }
+      </div>
+
+      <form class="space-y-5" (submit)="submit($event)">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div class="min-w-0 flex-1">
+            <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+              {{ pathway() === 'IP' ? 'IPID' : 'UHID / IPID' }} *
+              <input
+                required
+                name="identifier"
+                [attr.aria-label]="pathway() === 'IP' ? 'IPID' : 'UHID / IPID'"
+                [ngModel]="identifier()"
+                (ngModelChange)="identifier.set($event); fetchedIdentifier.set(''); error.set(''); resetSlot()"
+                (keydown.enter)="$event.preventDefault(); fetchPatient()"
+                [class]="inputCls"
+                [placeholder]="pathway() === 'IP' ? 'IP-2026-8941' : '2563-4410'"
+              />
+            </label>
+          </div>
+          <button type="button" [disabled]="!demoIdentifier()" (click)="fetchPatient()" [class]="primaryCls">Fetch</button>
+        </div>
+
+        @if (fetchedIdentifier() && !fetchedPatient()) {
+          <p role="status" class="text-sm text-amber-900">No matching patient found. Check the identifier and pathway.</p>
+        }
+
+        @if (fetchedPatient(); as pat) {
+          <section [class]="panelCls + ' p-4'">
+            <h3 class="mb-3 font-semibold">Fetched Patient Details</h3>
+            <dl class="grid gap-4 md:grid-cols-3">
+              @for (item of fetchedSummary(pat); track item.label) {
+                <div>
+                  <dt class="text-sm text-slate-600">{{ item.label }}</dt>
+                  <dd class="mt-1 text-sm font-semibold">{{ item.value }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+
+          @if (!isEmergency()) {
+            <div class="grid gap-4 md:grid-cols-2">
+              <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+                Attender name *
+                <input
+                  required
+                  name="attenderName"
+                  [ngModel]="attenderName()"
+                  (ngModelChange)="attenderName.set($event)"
+                  [class]="inputCls"
+                />
+              </label>
+              <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+                Attender mobile no. *
+                <input
+                  required
+                  name="attender"
+                  type="tel"
+                  pattern="[0-9]{10}"
+                  [ngModel]="attender()"
+                  (ngModelChange)="attender.set($event)"
+                  [class]="inputCls"
+                />
+              </label>
+            </div>
+            <p class="rounded-lg bg-blue-50 p-4 text-sm text-blue-900">
+              Forward for Doctor consultation. The Doctor enters the diagnosis and prescribes reports before screening review and clearance.
+            </p>
+          } @else {
+            <app-clean-scheduling-calendar
+              pool="Isolation Group S"
+              [machines]="state.machines()"
+              [bookings]="state.bookings()"
+              [patientName]="pat.name"
+              [value]="slot()"
+              (slotChange)="slot.set($event)"
+            />
+          }
+        }
+
+        @if (error()) {
+          <p role="alert" class="text-sm text-red-800">{{ error() }}</p>
+        }
+
+        <button type="submit" [disabled]="!fetchedPatient() || (isEmergency() && (!slot().date || !slot().machine))" [class]="primaryCls">
+          {{ isEmergency() ? 'Confirm Emergency Booking' : 'Submit for Doctor Consultation' }}
+          <app-icon name="arrow" />
+        </button>
+      </form>
+    </div>
+  `,
+})
+export class ClinicalIntakeComponent {
+  readonly state = inject(DialysisStateService);
+  readonly submitted = output<{ record: ClinicalRecord; booking?: Booking }>();
+
+  readonly pathway = signal<'OPD' | 'IP' | 'Emergency'>('OPD');
+  readonly identifier = signal('');
+  readonly fetchedIdentifier = signal('');
+  readonly error = signal('');
+  readonly slot = signal<IntakeSlot>({ date: '', shift: 'MR', machine: '' });
+  readonly attenderName = signal('');
+  readonly attender = signal('');
+
+  readonly primaryCls = PRIMARY_CLS;
+  readonly inputCls = INPUT_CLS;
+  readonly panelCls = PANEL_CLS;
+
+  readonly pathways: { key: 'OPD' | 'IP' | 'Emergency'; label: string }[] = [
+    { key: 'OPD', label: 'Outpatient (OPD)' },
+    { key: 'IP', label: 'Inpatient (IP)' },
+    { key: 'Emergency', label: 'Emergency / Acute' },
+  ];
+
+  demoIdentifier = () => this.identifier().trim().toUpperCase();
+  isEmergency = () => this.pathway() === 'Emergency';
+
+  admissionMatch = computed(() =>
+    INPATIENT_ADMISSIONS.find(
+      p => p.id.toUpperCase() === this.demoIdentifier() || p.uhid === this.identifier().trim()
+    )
+  );
+
+  fetchedPatient = computed<ClinicalRecord | undefined>(() => {
+    const fId = this.fetchedIdentifier();
+    const dId = this.demoIdentifier();
+    if (!fId || fId !== dId) return undefined;
+
+    const adm = this.admissionMatch();
+    const existing =
+      this.state.clinicalRecords().find(p => p.id.toUpperCase() === dId || p.uhid === this.identifier().trim()) ||
+      (adm
+        ? {
+            ...CLINICAL_SEEDS[0],
+            ...adm,
+            phone: 'Not recorded',
+            diagnosis: '',
+            uploads: {},
+            prescribed: [],
+            criticalAlert: '',
+            criticalAlertApplicable: false,
+            complication: '',
+          }
+        : undefined);
+
+    if (existing && (this.pathway() !== 'IP' || isInpatientRecord(existing))) return existing;
+
+    return {
+      ...CLINICAL_SEEDS[0],
+      id: dId,
+      uhid: dId,
+      name: `Demo Patient · ${dId}`,
+      age: 45,
+      sex: 'F',
+      blood: 'O+',
+      phone: 'Not recorded',
+      doctor: 'Dr. Meera Raman',
+      pathway: this.pathway(),
+      status: 'New Consultation',
+      diagnosis: '',
+      attenderName: '',
+      attender: '',
+      prescribed: [],
+      customReports: [],
+      uploads: {},
+      vitals: null,
+      vitalsSource: undefined,
+      vitalsRecordedAt: undefined,
+      screening: {},
+      screeningReviewed: false,
+      pool: '',
+      schedule: '',
+      sessionId: undefined,
+      note: '',
+      criticalAlert: '',
+      criticalAlertApplicable: false,
+      complication: '',
+    };
+  });
+
+  switchPathway(next: 'OPD' | 'IP' | 'Emergency'): void {
+    this.pathway.set(next);
+    this.identifier.set('');
+    this.fetchedIdentifier.set('');
+    this.error.set('');
+    this.resetSlot();
+  }
+
+  resetSlot(): void {
+    this.slot.set({ date: '', shift: 'MR', machine: '' });
+  }
+
+  fetchPatient(): void {
+    if (!this.demoIdentifier()) {
+      this.error.set('Enter a UHID / IPID first.');
+      return;
+    }
+    this.fetchedIdentifier.set(this.demoIdentifier());
+    this.error.set('');
+    this.resetSlot();
+    const pat = this.fetchedPatient();
+    if (pat) {
+      this.attenderName.set(pat.attenderName || '');
+      this.attender.set(pat.attender || '');
+    }
+  }
+
+  fetchedSummary(pat: ClinicalRecord): { label: string; value: string }[] {
+    const adm = this.admissionMatch();
+    return [
+      { label: 'UHID', value: pat.uhid || (isInpatientRecord(pat) ? adm?.uhid || 'Not recorded' : pat.id) },
+      ...(isInpatientRecord(pat) ? [{ label: 'IPID', value: pat.id }] : []),
+      { label: 'Name', value: pat.name },
+      { label: 'Age / Sex', value: `${pat.age || 'Not recorded'}/${pat.sex}` },
+      { label: 'Contact no.', value: pat.phone },
+      { label: 'Doctor', value: pat.doctor || 'Not assigned' },
+      { label: 'Current status', value: pat.status },
+    ];
+  }
+
+  submit(event: Event): void {
+    event.preventDefault();
+    const patient = this.fetchedPatient();
+    if (!patient) {
+      this.error.set('Enter a UHID / IPID and select Fetch first.');
+      return;
+    }
+    if (!validDemographics(patient)) {
+      this.error.set('Age and sex must be recorded correctly before continuing. Ask the Doctor to complete the patient profile.');
+      return;
+    }
+    const adm = this.admissionMatch();
+    if (!this.isEmergency()) {
+      if (!['New Consultation', 'Completed'].includes(patient.status)) {
+        this.error.set(`This patient is already ${patient.status}. Open the existing profile instead of resetting the clinical workflow.`);
+        return;
+      }
+      this.submitted.emit({
+        record: {
+          ...patient,
+          pathway: this.pathway() as 'OPD' | 'IP',
+          uhid: patient.uhid || (isInpatientRecord(patient) ? adm?.uhid : patient.id),
+          attenderName: this.attenderName().trim(),
+          attender: this.attender().trim(),
+          diagnosis: '',
+          vitals: null,
+          vitalsSource: undefined,
+          vitalsRecordedAt: undefined,
+          status: 'New Consultation',
+          prescribed: [],
+          customReports: [],
+          pool: '',
+          note: '',
+          schedule: '',
+          sessionId: undefined,
+          intakeAt: new Date().toISOString(),
+          requestedAt: undefined,
+          reportsSubmittedAt: undefined,
+          clearedAt: undefined,
+          scheduledAt: undefined,
+          completedAt: undefined,
+          prescriptionNote: '',
+          screening: {},
+          screeningReviewed: false,
+          criticalAlert: '',
+          criticalAlertApplicable: false,
+          criticalAlertUpdatedAt: undefined,
+          complication: '',
+        },
+      });
+      return;
+    }
+
+    if (patient.status === 'In Session') {
+      this.error.set('This patient already has an active treatment.');
+      return;
+    }
+    if (!validVitals(patient.vitals)) {
+      this.error.set('The Doctor must record complete emergency vitals before booking. Screening is not required.');
+      return;
+    }
+    const pool = 'Isolation Group S';
+    const s = this.slot();
+    const machine = freeSchedulingMachines(pool, this.state.machines(), this.state.bookings(), patient.name, s.date, s.shift).find(
+      m => m.id === Number(s.machine)
+    );
+    if (!machine) {
+      this.error.set('Choose an available session on a ready emergency machine. No booking has been made.');
+      return;
+    }
+    const shiftObj = CLINICAL_SHIFTS.find(sh => sh.code === s.shift)!;
+    const booking: Booking = {
+      id: createSessionId(patient.uhid || patient.id, machine, s.date, shiftObj.code, nextSessionSequence(this.state.bookings())),
+      patient: patient.name,
+      date: s.date,
+      shift: shiftObj.code,
+      machine: machine.id,
+      status: 'Confirmed',
+    };
+    this.submitted.emit({
+      record: {
+        ...patient,
+        pathway: 'Emergency',
+        status: 'Scheduled',
+        intakeAt: patient.intakeAt || new Date().toISOString(),
+        scheduledAt: new Date().toISOString(),
+        completedAt: undefined,
+        sessionId: booking.id,
+        pool,
+        screening: {},
+        screeningReviewed: false,
+        note: 'Emergency booking: no screening required. Allocated to Isolation Group S.',
+        schedule: `${new Date(`${s.date}T00:00:00`).toLocaleDateString('en-GB')} · ${shiftObj.range} · HD-${String(machine.id).padStart(2, '0')} · Bay ${machine.bay} · ${pool}`,
+      },
+      booking,
+    });
+  }
+}
+
+@Component({
+  selector: 'app-opd-action-table',
+  standalone: true,
+  imports: [ClinicalStatusComponent],
+  template: `
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[900px] table-fixed border-separate border-spacing-0 text-center text-sm [&_thead]:bg-[#f8f5f7] [&_th]:border-b [&_th]:border-[#e9e3e7] [&_th]:py-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-[0.035em] [&_th]:text-slate-600 [&_td]:py-4 [&_td]:break-words [&_th]:break-words [&_tbody_tr]:transition-colors [&_tbody_tr:not([class*='bg-']):nth-child(even)]:bg-[#fcfbfc] [&_tbody_tr:not([class*='bg-']):hover]:bg-[#faf4f6]">
+        <caption class="sr-only">OPD patient actions, contacts, Doctor assignment, and clinical alerts</caption>
+        <thead class="bg-slate-50 text-xs text-slate-600">
+          <tr>
+            @for (h of headers; track h) {
+              <th scope="col" class="px-2 py-3 text-center font-medium">{{ h }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of records(); track p.id) {
+            <tr
+              [class]="
+                'border-t align-middle ' +
+                (hasConcern(p) ? 'border-red-200 bg-red-50' : 'border-slate-100')
+              "
+            >
+              <td class="px-2 py-3">
+                <a
+                  [href]="'#patient-' + p.id"
+                  [attr.aria-label]="'View ' + p.name + ', ' + p.id"
+                  (click)="$event.preventDefault(); $event.stopPropagation(); openPatient.emit(p.id)"
+                  class="inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 hover:decoration-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
+                >
+                  <span class="font-mono">{{ p.id }}</span>
+                  <span class="font-semibold">{{ p.name }}</span>
+                </a>
+              </td>
+              <td class="px-2 py-3">{{ p.age ? p.age + '/' + shortSex(p.sex) : '—' }}</td>
+              <td class="px-2 py-3 text-slate-700">{{ p.phone || 'Not recorded' }}</td>
+              <td class="px-2 py-3">
+                <p class="font-medium">{{ p.attenderName || 'Not recorded' }}</p>
+                <p class="mt-1 whitespace-nowrap text-sm text-slate-600">{{ p.attender || 'Not recorded' }}</p>
+              </td>
+              <td class="px-2 py-3 font-medium text-slate-700">{{ p.doctor || seedDoctor(p) || 'Not assigned' }}</td>
+              <td class="px-2 py-3">
+                <span class="inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-slate-100 px-2 font-semibold text-slate-700">
+                  {{ reqCount(p) }}
+                </span>
+              </td>
+              <td class="px-2 py-3">
+                <span class="inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-emerald-50 px-2 font-semibold text-emerald-800">
+                  {{ subCount(p) }}
+                </span>
+              </td>
+              <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
+              <td class="max-w-56 px-2 py-3 text-slate-700">{{ p.complication || seedComplication(p) || 'Not recorded' }}</td>
+              <td class="max-w-64 whitespace-pre-wrap px-2 py-3 text-slate-700">{{ criticalAlert(p) || 'No critical alerts' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  `,
+})
+export class OpdActionTableComponent {
+  readonly records = input.required<ClinicalRecord[]>();
+  readonly openPatient = output<string>();
+
+  readonly headers = [
+    'UHID / NAME',
+    'AGE / GENDER',
+    'PHONE NUMBER',
+    'ATTENDER NAME / NO.',
+    'DOCTOR',
+    'REQUIRED REPORTS',
+    'SUBMITTED REPORTS',
+    'STATUS',
+    'COMPLICATION',
+    'CRITICAL ALERT',
+  ];
+
+  shortSex = (s: string) => (s === 'Male' ? 'M' : s === 'Female' ? 'F' : s === 'Other' ? 'O' : s);
+  seedDoctor = (p: ClinicalRecord) => CLINICAL_SEEDS.find(s => s.id === p.id)?.doctor;
+  seedComplication = (p: ClinicalRecord) => CLINICAL_SEEDS.find(s => s.id === p.id)?.complication;
+  reqCount = (p: ClinicalRecord) => requiredClinicalReports(p).length;
+  subCount = (p: ClinicalRecord) => submittedClinicalReports(p);
+  criticalAlert = (p: ClinicalRecord) => patientCriticalAlert(p);
+  hasConcern = (p: ClinicalRecord) => Boolean(patientCriticalAlert(p) || p.complication?.trim());
+}
+
+@Component({
+  selector: 'app-clinical-worklist',
+  standalone: true,
+  imports: [IconComponent, ClinicalStatusComponent, OpdActionTableComponent, ClinicalPatientDetailComponent],
+  template: `
+    @if (selectedPatient(); as pat) {
+      <app-clinical-patient-detail
+        [patient]="pat"
+        [role]="worklistRole()"
+        [machines]="state.machines()"
+        [bookings]="state.bookings()"
+        (updateRecord)="state.updateClinical($event)"
+        (reserve)="state.reserveSlot($event.record, $event.booking)"
+        (back)="selectedId.set('')"
+      />
+    } @else {
+      <div class="space-y-5">
+        @if (!directory()) {
+          <div [class]="'grid gap-3 ' + (isNurse() ? 'grid-cols-1 md:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4')">
+            @for (st of stats(); track st.label) {
+              <button
+                type="button"
+                [disabled]="!isNurse()"
+                [attr.aria-pressed]="isNurse() ? filter() === st.label : null"
+                (click)="filter.set(st.label)"
+                [class]="
+                  panelCls +
+                  ' min-h-32 p-5 text-left enabled:hover:-translate-y-0.5 enabled:hover:border-[#d7bcc6] enabled:hover:shadow-elevated motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] ' +
+                  (isNurse() ? 'cursor-pointer ' : '') +
+                  (isNurse() && filter() === st.label ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : '')
+                "
+              >
+                <span class="flex items-center justify-between gap-3">
+                  <span class="text-sm font-medium text-slate-600">{{ st.label }}</span>
+                  <app-icon [name]="st.icon" className="h-5 w-5 text-[#6B1D2F]" />
+                </span>
+                <strong class="mt-3 block text-3xl">{{ st.count }}</strong>
+              </button>
+            }
+          </div>
+        }
+
+        <div [class]="directory() || isNurse() ? 'flex flex-wrap items-center justify-end gap-3' : 'sr-only'">
+          <h2 [class]="directory() ? 'text-lg font-semibold outline-none' : 'sr-only'">
+            {{ directory() ? 'Patient Profiles' : 'Patient records' }}
+          </h2>
+          @if (isNurse()) {
+            <button type="button" [class]="btnCls" (click)="state.openQueries()">
+              <app-icon name="log" className="h-4 w-4" />Send Query
+            </button>
+            <button type="button" [class]="primaryCls" (click)="createBooking.emit()">
+              <app-icon name="plus" />Create New Booking
+            </button>
+          }
+        </div>
+
+        <section [class]="panelCls + ' overflow-hidden'">
+          <div class="border-b border-slate-200 px-5 py-4">
+            <h3 class="font-semibold">{{ directory() ? 'All patient records' : isNurse() ? filter() : 'Clinical review queue' }}</h3>
+          </div>
+
+          @if (isNurse()) {
+            <app-opd-action-table [records]="visible()" (openPatient)="selectedId.set($event)" />
+          } @else {
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[880px] table-fixed border-separate border-spacing-0 text-center text-sm [&_thead]:bg-[#f8f5f7] [&_th]:border-b [&_th]:border-[#e9e3e7] [&_th]:py-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-[0.035em] [&_th]:text-slate-600 [&_td]:py-4 [&_td]:break-words [&_th]:break-words [&_tbody_tr]:transition-colors [&_tbody_tr:not([class*='bg-']):nth-child(even)]:bg-[#fcfbfc] [&_tbody_tr:not([class*='bg-']):hover]:bg-[#faf4f6]">
+                <caption class="sr-only">Doctor patient clinical workflow</caption>
+                <thead class="bg-slate-50 text-xs text-slate-600">
+                  <tr>
+                    @for (h of doctorHeaders; track h) {
+                      <th scope="col" class="px-2 py-3 text-center font-medium">{{ h }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (p of visible(); track p.id) {
+                    <tr [class]="'border-t align-middle ' + (hasConcern(p) ? 'border-red-200 bg-red-50' : 'border-slate-100')">
+                      <td class="px-2 py-3">
+                        <a
+                          [href]="'#patient-' + p.id"
+                          (click)="$event.preventDefault(); selectedId.set(p.id)"
+                          class="inline-flex min-h-11 flex-col justify-center rounded text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 hover:decoration-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
+                        >
+                          <span class="font-semibold">{{ p.name }}</span>
+                          <span class="mt-1 font-mono text-sm">{{ p.id }}</span>
+                        </a>
+                      </td>
+                      <td class="px-2 py-3">{{ p.age }}/{{ p.sex }}</td>
+                      <td class="px-2 py-3 font-semibold">{{ reqCount(p) }}</td>
+                      <td class="px-2 py-3 font-semibold text-emerald-800">{{ subCount(p) }}</td>
+                      <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
+                      <td class="max-w-56 whitespace-pre-wrap px-4 py-4">{{ criticalAlert(p) || 'None' }}</td>
+                      <td class="max-w-56 whitespace-pre-wrap px-4 py-4">{{ p.complication || 'None' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          @if (!visible().length) {
+            <p class="p-8 text-center text-sm text-slate-600">No patients in this queue.</p>
+          }
+        </section>
+      </div>
+    }
+  `,
+})
+export class ClinicalWorklistComponent {
+  readonly state = inject(DialysisStateService);
+  readonly worklistRole = input.required<'Nurse' | 'Doctor'>();
+  readonly directory = input<boolean>(false);
+  readonly createBooking = output<void>();
+
+  readonly selectedId = signal('');
+  readonly filter = signal('All Actions');
+
+  readonly btnCls = BTN_CLS;
+  readonly primaryCls = PRIMARY_CLS;
+  readonly panelCls = PANEL_CLS;
+  readonly doctorHeaders = [
+    'PATIENT NAME AND ID',
+    'AGE / SEX',
+    'PRESCRIBED REPORTS',
+    'SUBMITTED REPORTS',
+    'STATUS',
+    'CRITICAL ALERTS',
+    'COMPLICATIONS',
+  ];
+
+  isNurse = () => this.worklistRole() === 'Nurse';
+  selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
+
+  actionRows = computed(() =>
+    this.state.clinicalRecords().filter(p => p.status === 'Awaiting Reports' || p.status === 'Pending Schedule')
+  );
+  doctorRows = computed(() =>
+    this.state.clinicalRecords().filter(p => ['Awaiting Reports', 'New Consultation', 'Reports Uploaded'].includes(p.status))
+  );
+
+  visible = computed(() => {
+    if (this.directory()) return this.state.clinicalRecords();
+    if (this.isNurse()) {
+      const f = this.filter();
+      return this.actionRows().filter(p => f === 'All Actions' || p.status === f);
+    }
+    return this.doctorRows();
+  });
+
+  stats = computed(() => {
+    if (this.isNurse()) {
+      const rows = this.actionRows();
+      return [
+        { label: 'All Actions', count: rows.length, icon: 'log' },
+        { label: 'Awaiting Reports', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'upload' },
+        { label: 'Pending Schedule', count: rows.filter(p => p.status === 'Pending Schedule').length, icon: 'calendar' },
+      ];
+    }
+    const rows = this.doctorRows();
+    return [
+      { label: 'Total Assigned', count: rows.length, icon: 'users' },
+      { label: 'New Consultation', count: rows.filter(p => p.status === 'New Consultation').length, icon: 'heart' },
+      { label: 'Pending Reports Submission', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'upload' },
+      { label: 'Reports Uploaded', count: rows.filter(p => p.status === 'Reports Uploaded').length, icon: 'check' },
+    ];
+  });
+
+  reqCount = (p: ClinicalRecord) => requiredClinicalReports(p).length;
+  subCount = (p: ClinicalRecord) => submittedClinicalReports(p);
+  criticalAlert = (p: ClinicalRecord) => patientCriticalAlert(p);
+  hasConcern = (p: ClinicalRecord) => Boolean(patientCriticalAlert(p) || p.complication?.trim());
+}
+
+@Component({
+  selector: 'app-nurse-all-patients',
+  standalone: true,
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent],
+  template: `
+    @if (selectedPatient(); as pat) {
+      <app-clinical-patient-detail
+        [patient]="pat"
+        role="Nurse"
+        [machines]="state.machines()"
+        [bookings]="state.bookings()"
+        (updateRecord)="state.updateClinical($event)"
+        (reserve)="state.reserveSlot($event.record, $event.booking)"
+        (back)="selectedId.set('')"
+      />
+    } @else {
+      <div class="space-y-4">
+        <div aria-label="Patient status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          @for (item of summaries; track item.status) {
+            <button
+              type="button"
+              [attr.aria-pressed]="statusFilter() === item.status"
+              (click)="toggleFilter(item.status)"
+              [class]="
+                panelCls +
+                ' flex min-h-32 flex-col justify-between gap-4 p-4 text-left last:col-span-2 md:last:col-span-1 focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                (statusFilter() === item.status ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : '')
+              "
+            >
+              <span class="flex justify-between gap-2">
+                <span class="text-sm font-medium text-slate-600">{{ item.status }}</span>
+                <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + item.tone">
+                  <app-icon [name]="item.icon" className="h-4 w-4" />
+                </span>
+              </span>
+              <span class="text-2xl font-semibold">{{ countByStatus(item.status) }}</span>
+            </button>
+          }
+        </div>
+
+        <section [class]="panelCls + ' overflow-hidden'">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+            <h2 class="font-semibold">Complete patient &amp; dialysis register</h2>
+            <div class="flex flex-wrap gap-2">
+              <input
+                aria-label="Search all patients"
+                placeholder="Search patient name or ID..."
+                [class]="inputCls + ' md:w-64'"
+                [ngModel]="query()"
+                (ngModelChange)="query.set($event)"
+              />
+              <select
+                aria-label="Filter patients by status"
+                [class]="inputCls + ' md:w-auto'"
+                [ngModel]="statusFilter()"
+                (ngModelChange)="statusFilter.set($event)"
+              >
+                <option value="All">All statuses</option>
+                @for (item of summaries; track item.status) {
+                  <option [value]="item.status">{{ item.status }}</option>
+                }
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
+          </div>
+
+          <app-opd-action-table [records]="visible()" (openPatient)="selectedId.set($event)" />
+
+          @if (!visible().length) {
+            <p class="p-8 text-center text-sm text-slate-600">No patient records match the selected filters.</p>
+          }
+          <p class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+            Showing {{ visible().length }} of {{ state.clinicalRecords().length }} patient records
+          </p>
+        </section>
+      </div>
+    }
+  `,
+})
+export class NurseAllPatientsComponent {
+  readonly state = inject(DialysisStateService);
+  readonly query = signal('');
+  readonly statusFilter = signal('All');
+  readonly selectedId = signal('');
+
+  readonly panelCls = PANEL_CLS;
+  readonly inputCls = INPUT_CLS;
+
+  readonly summaries = [
+    { status: 'Scheduled', icon: 'calendar', tone: 'text-blue-700' },
+    { status: 'Pending Schedule', icon: 'clock', tone: 'text-purple-700' },
+    { status: 'Reports Uploaded', icon: 'check', tone: 'text-emerald-700' },
+    { status: 'Awaiting Reports', icon: 'shield', tone: 'text-red-700' },
+    { status: 'New Consultation', icon: 'log', tone: 'text-amber-700' },
+  ];
+
+  selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
+
+  visible = computed(() => {
+    const f = this.statusFilter();
+    const q = this.query().toLowerCase();
+    return this.state
+      .clinicalRecords()
+      .filter(p => (f === 'All' || p.status === f) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q));
+  });
+
+  countByStatus = (status: string) => this.state.clinicalRecords().filter(p => p.status === status).length;
+
+  toggleFilter(status: string): void {
+    this.statusFilter.update(curr => (curr === status ? 'All' : status));
+  }
+}

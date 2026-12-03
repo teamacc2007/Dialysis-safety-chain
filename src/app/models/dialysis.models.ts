@@ -1,0 +1,863 @@
+export type Role = 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Patient';
+export type Status = 'READY' | 'IN-SESSION' | 'HOLD' | 'PENDING VERIFICATION' | 'MAINTENANCE';
+
+export interface Machine {
+  id: number;
+  pool: string;
+  bay: string;
+  status: Status;
+  asset?: string;
+  serial?: string;
+  model?: string;
+  technician?: string;
+  adminLocked?: boolean;
+  lockReason?: string;
+  cleaningRequired?: boolean;
+}
+
+export interface Booking {
+  id: string;
+  date: string;
+  shift: string;
+  machine: number;
+  patient: string;
+  status?: 'Pending reports' | 'Confirmed' | 'Completed';
+  dialyzer?: string;
+  duration?: number;
+}
+
+export interface PhotoRecord {
+  source: 'camera' | 'file';
+  capturedAt?: string;
+  receivedAt: string;
+  filename?: string;
+  mime?: string;
+  size?: number;
+}
+
+export interface Evidence {
+  photo: string;
+  internalPhoto: string;
+  environmentPhoto: string;
+  run: string;
+  cycle: string;
+  photoRecords?: Record<string, PhotoRecord>;
+  submittedAt?: string;
+  sessionId?: string;
+  cleanedById?: string;
+  cleanedByName?: string;
+}
+
+export interface Log {
+  time: string;
+  user: string;
+  action: string;
+  detail: string;
+}
+
+export interface IntakeSubmission {
+  pathway: 'OPD' | 'IP' | 'Emergency';
+  uhid: string;
+  patient: string;
+  date: string;
+  shift: string;
+  pool: string;
+  missing?: string[];
+  pending?: boolean;
+}
+
+export interface PatientTimelineSelection {
+  name: string;
+  id: string;
+  status: string;
+}
+
+export interface AttentionRow {
+  id: string;
+  name: string;
+  type: string;
+  schedule: string;
+  missing: string;
+  status: string;
+}
+
+export interface PortalUser {
+  mobile?: string;
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  department: string;
+  shift: string;
+  status: 'Active' | 'Inactive';
+  created: string;
+}
+
+export interface MachineAccessRequest {
+  id: string;
+  machine: number;
+  action: 'Lock' | 'Unlock';
+  reason: string;
+  createdAt: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+}
+
+export interface PatientReport {
+  orderId?: string;
+  previousOrderId?: string;
+  sessionId?: string;
+  id: string;
+  group: 'Doctor' | 'Nurse';
+  test: string;
+  prescribedBy: string;
+  filename: string;
+  mime: string;
+  uploaded: string;
+  data: string;
+}
+
+export interface HistoryPerson {
+  name: string;
+  role: string;
+  id: string;
+  department: string;
+}
+
+export interface HistoryPhoto {
+  id: string;
+  name: string;
+  src: string;
+}
+
+export interface HistoryEvent {
+  title: string;
+  actor: HistoryPerson;
+  description: string;
+  at?: string;
+  legacyTime?: string;
+  from?: string;
+  to?: string;
+  phase: 'completed' | 'current' | 'pending';
+  photos?: HistoryPhoto[];
+}
+
+export interface WorkHistoryRecord {
+  id: string;
+  title: string;
+  description: string;
+  raisedBy: HistoryPerson;
+  machine: string;
+  priority: string;
+  status: string;
+  category: string;
+  events: HistoryEvent[];
+  demo: boolean;
+}
+
+export interface CleaningQueryPhoto {
+  id: string;
+  name: string;
+  data: string;
+}
+
+export type CleaningQueryAction =
+  | 'Comment'
+  | 'Resubmitted'
+  | 'Resubmission revoked'
+  | 'Returned for correction'
+  | 'Complaint revoked'
+  | 'Revoked by technician';
+
+export interface QueryPerson {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+export interface QueryMessage {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: Role;
+  body: string;
+  createdAt: string;
+  photos?: CleaningQueryPhoto[];
+  cleaningAction?: string;
+}
+
+export interface StaffQuery {
+  id: string;
+  subject: string;
+  senderId: string;
+  senderName: string;
+  senderRole: Role;
+  recipientId: string;
+  recipientName: string;
+  recipientRole: Role;
+  messages: QueryMessage[];
+  readBy: Record<string, number>;
+  cleaning?: {
+    machineId: number;
+    bay: string;
+    status: 'Awaiting correction' | 'Resubmitted' | 'Verified' | 'Revoked';
+  };
+}
+
+export interface QueryNotice {
+  id: string;
+  text: string;
+  time: string;
+  unread: boolean;
+}
+
+export interface ClinicalUpload {
+  name: string;
+  data: string;
+  mime: string;
+  orderId?: string;
+  previousOrderId?: string;
+}
+
+export interface ClinicalVitals {
+  bp: string;
+  pulse: string;
+  spo2: string;
+  dry: string;
+  arrival: string;
+}
+
+export interface ClinicalRecord {
+  id: string;
+  name: string;
+  age: number;
+  sex: string;
+  blood: string;
+  phone: string;
+  diagnosis: string;
+  attender?: string;
+  attenderName?: string;
+  doctor?: string;
+  complication?: string;
+  criticalAlert?: string;
+  criticalAlertApplicable?: boolean;
+  criticalAlertUpdatedAt?: string;
+  alertPriority?: 'warning' | 'critical';
+  pathway?: 'OPD' | 'IP' | 'Emergency';
+  screeningReviewed?: boolean;
+  address?: string;
+  ward?: string;
+  bed?: string;
+  admissionDate?: string;
+  resuscitationBay?: string;
+  uhid?: string;
+  fluidGoal?: string;
+  status: 'New Consultation' | 'Awaiting Reports' | 'Reports Uploaded' | 'Pending Schedule' | 'Scheduled' | 'In Session' | 'Completed';
+  prescribed: string[];
+  uploads: Record<string, ClinicalUpload>;
+  other: string;
+  pool: string;
+  note: string;
+  access: string;
+  customReports?: string[];
+  prescriptionNote?: string;
+  intakeAt?: string;
+  requestedAt?: string;
+  reportsSubmittedAt?: string;
+  vitals: ClinicalVitals | null;
+  vitalsSource?: 'Doctor' | 'Demo';
+  vitalsRecordedAt?: string;
+  screening: Record<string, string>;
+  schedule?: string;
+  scheduledAt?: string;
+  sessionId?: string;
+  clearedWithPendingReports?: boolean;
+  clearedAt?: string;
+  completedAt?: string;
+}
+
+export interface IntakeSlot {
+  date: string;
+  shift: string;
+  machine: string;
+}
+
+export interface PatientProfile {
+  name: string;
+  uhid: string;
+  age: number;
+  sex: string;
+  blood: string;
+  pool: string;
+  diagnosis: string;
+  access: string;
+  dry: number;
+  arrival: number;
+  bp: string;
+  pulse: number;
+  spo2: number;
+  potassium: number;
+  hb: number;
+  phone: string;
+  exposure: string;
+  schedule: string;
+  last: string;
+}
+
+export interface SOPConfig {
+  thermal: string;
+  chemical: string;
+  disinfectant: string;
+  contact: number;
+  photos: boolean;
+  duration: number;
+  distinct: boolean;
+}
+
+export const ROLES: Role[] = ['Nurse', 'Doctor', 'Technician', 'Admin', 'Patient'];
+export const roleLabel = (role: string | null | undefined) => (role === 'Nurse' ? 'OPD' : role || '');
+
+export const NAVIGATION: Record<Role, [string, string][]> = {
+  Admin: [
+    ['Overview', 'grid'],
+    ['Machine Floor', 'machine'],
+    ['Patients', 'users'],
+    ['Users', 'users'],
+    ['Dialysis Schedule', 'calendar'],
+    ['Queries', 'log'],
+    ['Audit Logs', 'log'],
+    ['Settings', 'settings'],
+  ],
+  Nurse: [
+    ['Dashboard', 'grid'],
+    ['All Patients', 'users'],
+    ['Queries', 'log'],
+  ],
+  Doctor: [
+    ['Dashboard', 'grid'],
+    ['Cleaning Verification', 'shield'],
+    ['Calendar', 'calendar'],
+    ['Patient Profiles', 'users'],
+    ['Queries', 'log'],
+  ],
+  Technician: [
+    ['My Machine', 'machine'],
+    ['Scheduled Dialysis', 'calendar'],
+    ['Cleaning Submission', 'shield'],
+    ['Queries', 'log'],
+  ],
+  Patient: [
+    ['My Passport', 'shield'],
+    ['Scheduled Dialysis', 'calendar'],
+    ['Pending Test', 'heart'],
+    ['History', 'clock'],
+  ],
+};
+
+export const PATIENTS = ['R. Krishnan', 'M. Lakshmi', 'S. Kumar', 'A. Fathima'];
+export const MACHINE_GROUP_NAMES = ['Positive', 'Negative', 'Bridge'] as const;
+
+export function machinePoolName(pool: string): string {
+  if (['HCV', 'HBV', 'HCV Pool PC', 'HBV Isolation PB', 'Positive'].includes(pool)) return 'Positive';
+  if (['Negative', 'Negative Reserve', 'Negative Pool N'].includes(pool)) return 'Negative';
+  if (['Bridging', 'Screening', 'Transplant Reserve', 'Isolation Group S', 'Bridge'].includes(pool)) return 'Bridge';
+  return pool;
+}
+
+export function machinePoolText(text: string): string {
+  return text
+    .replace(/Negative Pool N|Routine HCV-Negative|Routine Negative|Negative-Area Emergency Reserve|Negative Reserve/gi, 'Negative')
+    .replace(/HCV Pool PC|HBV Isolation PB|Confirmed HCV-Positive|HBsAg-Positive \(Hepatitis B\)|HCV-Positive|HBV Isolation/gi, 'Positive')
+    .replace(/Emergency Isolation Group S|Isolation Group S|ED Screening \/ Unscreened|ED Screening|Renal Transplant Reserve|Transplant Reserve|Seroreverted \/ Bridging|Bridging/gi, 'Bridge')
+    .replace(/\b(?:HCV|HBV) pool\b|\bpool (?:PC|PB)\b/gi, 'Positive')
+    .replace(/\bPool N\b/gi, 'Negative')
+    .replace(/\bGroup S\b/gi, 'Bridge');
+}
+
+export const PATIENT_PROFILES: PatientProfile[] = [
+  {
+    name: PATIENTS[0], uhid: '2563-1024', age: 58, sex: 'Male', blood: 'O+', pool: 'Negative',
+    diagnosis: 'CKD stage 5 · Diabetic nephropathy', access: 'Left forearm AV fistula', dry: 64.5, arrival: 67,
+    bp: '128/82', pulse: 76, spo2: 98, potassium: 4.6, hb: 10.8, phone: '9876543210',
+    exposure: 'No outside dialysis or transfusion reported', schedule: 'Monday / Wednesday / Friday', last: '24 Nov 2025',
+  },
+  {
+    name: PATIENTS[1], uhid: '2563-1025', age: 46, sex: 'Female', blood: 'B+', pool: 'Negative',
+    diagnosis: 'CKD stage 5 · Hypertensive nephropathy', access: 'Right internal jugular Permcath', dry: 58, arrival: 60.1,
+    bp: '132/84', pulse: 80, spo2: 99, potassium: 4.3, hb: 10.2, phone: 'Not provided',
+    exposure: 'Outside dialysis reported · No transfusion', schedule: 'Tuesday / Thursday / Saturday', last: '25 Nov 2025',
+  },
+  {
+    name: PATIENTS[2], uhid: '2563-1026', age: 62, sex: 'Male', blood: 'A+', pool: 'HCV',
+    diagnosis: 'CKD stage 5 · Chronic glomerulonephritis', access: 'Left upper arm AV fistula', dry: 71, arrival: 73.8,
+    bp: '140/86', pulse: 78, spo2: 97, potassium: 4.9, hb: 9.8, phone: 'Not provided',
+    exposure: 'Outside dialysis and prior transfusion reported', schedule: 'Monday / Wednesday / Friday', last: '24 Nov 2025',
+  },
+  {
+    name: PATIENTS[3], uhid: '2563-1027', age: 51, sex: 'Female', blood: 'AB+', pool: 'HBV',
+    diagnosis: 'CKD stage 5 · Diabetic nephropathy', access: 'Right forearm AV fistula', dry: 55.5, arrival: 57.4,
+    bp: '126/78', pulse: 74, spo2: 98, potassium: 4.5, hb: 10.5, phone: 'Not provided',
+    exposure: 'No outside dialysis · Prior transfusion reported', schedule: 'Tuesday / Thursday / Saturday', last: '25 Nov 2025',
+  },
+];
+
+export const MACHINE_CATEGORIES = [
+  { key: 'Negative', label: 'Negative', short: 'Negative', code: 'N', ids: Array.from({ length: 13 }, (_, i) => i + 1), purpose: 'Virus-free maintenance patients' },
+  { key: 'Negative Reserve', label: 'Negative', short: 'Negative', code: 'N / Reserve', ids: [14], purpose: 'Crash / emergency dialysis for negative patients' },
+  { key: 'HCV', label: 'Positive', short: 'Positive', code: 'PC', ids: [15, 16, 17, 18, 20], purpose: 'Dedicated Hepatitis C machines' },
+  { key: 'HBV', label: 'Positive', short: 'Positive', code: 'PB', ids: [19], purpose: 'Machine 19 · Strict isolation' },
+  { key: 'Bridging', label: 'Bridge', short: 'Bridge', code: 'B', ids: [21, 22, 23], purpose: 'Patients transitioning or with resolved infection' },
+  { key: 'Screening', label: 'Bridge', short: 'Bridge', code: 'S', ids: [24, 25], purpose: 'Emergency / acute screening pool' },
+  { key: 'Transplant Reserve', label: 'Bridge', short: 'Bridge', code: 'RTX', ids: [26, 27], purpose: 'Transplant reserve pool' },
+];
+
+export const categoryForMachine = (id: number) => MACHINE_CATEGORIES.find(c => c.ids.includes(id)) || MACHINE_CATEGORIES[0];
+export const categoryForPool = (pool: string) => MACHINE_CATEGORIES.find(c => c.key === pool) || MACHINE_CATEGORIES[0];
+
+export function createSessionId(uhid: string, machine: Pick<Machine, 'id' | 'asset' | 'pool'>, date: string, shift: string, sequence: number): string {
+  const four = (value: string) => value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(-4).padStart(4, '0');
+  const asset = machine.asset || `HD${String(machine.id).padStart(2, '0')}`;
+  const group = categoryForPool(machine.pool).code.split(' ')[0];
+  const day = `${date.slice(8, 10)}${date.slice(5, 7)}${date.slice(2, 4)}`;
+  return `${four(uhid)}-${four(asset)}-${group}-${day}-${shift}-${String(sequence).padStart(4, '0')}`;
+}
+
+export function nextSessionSequence(bookings: Booking[]): number {
+  return bookings.reduce((largest, booking) => Math.max(largest, Number(booking.id.match(/-(\d+)$/)?.[1] || 0)), 0) + 1;
+}
+
+export const FLEET: Machine[] = Array.from({ length: 27 }, (_, i) => ({
+  id: i + 1,
+  pool: categoryForMachine(i + 1).key,
+  bay: `${i < 10 ? 'FS' : i < 20 ? 'GR' : 'IS'}${(i % 10) + 1}`,
+  status: ([2, 8, 16].includes(i) ? 'HOLD' : [12, 25].includes(i) ? 'MAINTENANCE' : i % 3 === 0 && i !== 3 ? 'READY' : 'IN-SESSION') as Status,
+}));
+
+export const INITIAL_LOGS: Log[] = [
+  { time: '10:42:18', user: 'NUR-014', action: 'Cleaning verified', detail: 'HD-01 · HOLD → READY' },
+  { time: '10:38:52', user: 'TEC-008', action: 'Treatment completed', detail: 'HD-03 · Machine locked on HOLD' },
+  { time: '10:35:06', user: 'DOC-003', action: 'Clinical eligibility approved', detail: 'R. Krishnan · Negative pool' },
+  { time: '10:31:44', user: 'ADM-001', action: 'Maintenance scheduled', detail: 'HD-26 · Routine service' },
+];
+
+export const TONES: Record<Status, string> = {
+  READY: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  'IN-SESSION': 'border-blue-200 bg-blue-50 text-blue-800',
+  HOLD: 'border-red-200 bg-red-50 text-red-800',
+  'PENDING VERIFICATION': 'border-amber-200 bg-amber-50 text-amber-900',
+  MAINTENANCE: 'border-slate-200 bg-slate-100 text-slate-700',
+};
+
+export const BTN_CLS =
+  'inline-flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[#e5dfe2] bg-white px-4 text-sm font-semibold shadow-[0_1px_2px_rgba(45,25,34,0.04)] transition-all duration-200 enabled:hover:border-[#cdb5bd] enabled:hover:bg-[#faf6f7] enabled:active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 motion-reduce:transition-none cursor-pointer';
+export const PRIMARY_CLS = `${BTN_CLS} border-transparent! bg-[#6B1D2F]! bg-linear-to-br from-[#7b2a40] to-[#60182b] text-white! shadow-[0_4px_12px_-4px_rgba(107,29,47,0.45)] enabled:hover:from-[#682036] enabled:hover:to-[#4e1323] enabled:hover:shadow-[0_6px_18px_-5px_rgba(107,29,47,0.5)] disabled:text-white! disabled:bg-[#6B1D2F]!`;
+export const GREEN_CLS = `${BTN_CLS} border-transparent! bg-emerald-700! text-white! shadow-[0_4px_12px_-5px_rgba(4,120,87,0.4)] disabled:text-white! disabled:bg-emerald-700! enabled:hover:bg-emerald-800!`;
+export const INPUT_CLS =
+  'min-h-11 w-full min-w-0 rounded-xl border border-[#e3dfe3] bg-white px-3.5 text-sm text-slate-800 shadow-[0_1px_2px_rgba(45,25,34,0.03)] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-slate-600 enabled:hover:border-[#cdbbc2] focus:border-[#9c5a6e] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:bg-slate-50 disabled:text-slate-600 motion-reduce:transition-none';
+export const PANEL_CLS =
+  'min-w-0 rounded-2xl border border-[#e9e3e7] bg-white bg-linear-to-b from-white to-[#fffefe] shadow-surface transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none';
+
+export const machineStatusGroup = (status: Status): Status => status;
+export const machineStatusLabel = (status: Status) => (status === 'HOLD' ? 'LOCKED' : status === 'PENDING VERIFICATION' ? 'REVIEW CLEANING' : status);
+export const machineStatusText = (text: string) => text.replace(/\bPENDING VERIFICATION\b/g, 'REVIEW CLEANING').replace(/\bHOLD\b/g, 'LOCKED');
+
+export function releaseAdminMachineLock(machine: Machine): Machine {
+  return {
+    ...machine,
+    adminLocked: false,
+    status: machine.status === 'HOLD' && !machine.cleaningRequired ? 'READY' : machine.status,
+    lockReason: machine.cleaningRequired ? machine.lockReason : undefined,
+  };
+}
+
+export function saveFile(content: string, name: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function passportPDF(): void {
+  const lines = [
+    'TSRMMCHRC - Emergency Dialysis Passport',
+    'Patient Treatment Summary',
+    'R. Krishnan | UHID 2563-1024 | O Positive',
+    `Phone: ${PATIENT_PROFILES[0].phone}`,
+    'Access: Left forearm AVF | Dry weight: 64.5 kg',
+    'Hepatitis negative - Certified 20 Nov 2025',
+    'Anti-HCV, HBsAg and HIV: Non-reactive',
+    'Nephrologist: Dr. Meera Raman | Hospital renal care desk',
+  ];
+  const stream = `BT /F1 14 Tf 50 780 Td ${lines.map((l, i) => `${i ? '0 -32 Td ' : ''}(${l}) Tj`).join('\n')} ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((o, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const start = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
+  saveFile(pdf, 'dialysis-passport.pdf', 'application/pdf');
+}
+
+export const INITIAL_USERS: PortalUser[] = [
+  { id: 'ADM-001', name: 'Anitha Kumar', email: 'anitha.kumar@example.org', role: 'Admin', department: 'Hospital Administration', shift: 'Morning', status: 'Active', created: '2025-11-01' },
+  { id: 'DOC-003', name: 'Dr. Meera Raman', email: 'meera.raman@example.org', role: 'Doctor', department: 'Nephrology', shift: 'Morning', status: 'Active', created: '2025-11-01' },
+  { id: 'NUR-014', name: 'Priya Srinivasan', email: 'priya.s@example.org', role: 'Nurse', department: 'Renal Care Unit', shift: 'Morning', status: 'Active', created: '2025-11-03' },
+  { id: 'TEC-008', name: 'Arun Raj', email: 'arun.raj@example.org', role: 'Technician', department: 'Dialysis Operations', shift: 'Morning', status: 'Active', created: '2025-11-04' },
+  { id: 'NUR-019', name: 'Divya Menon', email: 'divya.menon@example.org', role: 'Nurse', department: 'Renal Care Unit', shift: 'Evening', status: 'Inactive', created: '2025-11-08' },
+  { id: 'PAT-024', name: 'R. Krishnan', email: 'r.krishnan@example.org', role: 'Patient', department: 'Out-patient', shift: 'Not assigned', status: 'Active', created: '2025-11-10' },
+];
+
+export const VERIFICATION_SEEDS: Record<number, { tech: string; time: string; cycle: string; run: string; session: string; photo: string }> = {
+  2: { tech: 'Tech Ramesh', time: '10:45 AM', cycle: 'Thermal Citric 85°C', run: '8921', session: '2563-HD02-N-271126-MR-0002', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
+  8: { tech: 'Tech Suresh', time: '11:15 AM', cycle: 'Peracetic Chemical', run: '4120', session: '1024-HD08-N-271126-MR-0005', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
+};
+
+export const ROLE_NOTICES: Record<Role, string[]> = {
+  Nurse: ['3 scheduled patients missing mandatory HCV/Potassium reports', 'Draft saved for Nandhini Rao'],
+  Doctor: ['Machine HD-02 submitted for cleaning verification & unlock', 'New HCV RNA test result awaiting clinical eligibility review'],
+  Technician: ['HD-04 treatment finished — please begin dual disinfection', 'Slot 2 patient called to Bay FS2'],
+  Admin: ['RO Water daily chloramine check verified', 'HD-12 placed on Biomedical Maintenance Lock'],
+  Patient: ['Reminder: Please upload your pending Hepatitis C RNA report', 'Dialysis session confirmed for Tomorrow, 07:00 AM'],
+};
+
+export const QUERY_DIRECTORY: QueryPerson[] = [
+  ...INITIAL_USERS.filter(user => user.status === 'Active').map(({ id, name, role }) => ({ id, name, role })),
+  { id: 'DOC-004', name: 'Dr. Arvind Kumar', role: 'Doctor' },
+  ...[
+    ['TEC-RAMESH', 'Tech Ramesh'],
+    ['TEC-SURESH', 'Tech Suresh'],
+    ['TEC-PRIYA', 'Tech Priya'],
+    ['TEC-ANBARASU', 'Tech Anbarasu'],
+  ].map(([id, name]) => ({ id, name, role: 'Technician' as Role })),
+];
+
+export function machineCleaner(machine: Machine, evidence: Evidence | undefined, people: QueryPerson[]): QueryPerson | undefined {
+  const recordedName = evidence?.cleanedByName || VERIFICATION_SEEDS[machine.id]?.tech || machine.technician || (machine.id === 4 ? 'Tech Ramesh' : '');
+  const normalize = (name: string) => name.toLowerCase().replace(/^tech\s+/, '').trim();
+  return (
+    people.find(person => person.id === evidence?.cleanedById && person.role === 'Technician') ||
+    people.find(person => person.role === 'Technician' && normalize(person.name) === normalize(recordedName))
+  );
+}
+
+export const HISTORY_PEOPLE: HistoryPerson[] = [
+  { name: 'Dr. Ramesh', role: 'Doctor', id: 'DOC-DEMO-01', department: 'Nephrology' },
+  { name: 'Kumar', role: 'Technician', id: 'TEC-DEMO-01', department: 'Biomedical Engineering' },
+  { name: 'Dr. Meera', role: 'Doctor', id: 'DOC-DEMO-02', department: 'Nephrology' },
+  { name: 'Arun', role: 'Technician', id: 'TEC-DEMO-02', department: 'Biomedical Engineering' },
+];
+
+export const HISTORY_PHOTOS: HistoryPhoto[] = [
+  { id: 'original', name: 'Original complaint photograph', src: '/work-history/complaint-machine.png' },
+  { id: 'inspection', name: 'Machine inspection photograph', src: '/work-history/inspection.png' },
+  { id: 'after', name: 'After-maintenance photograph', src: '/work-history/after-maintenance.png' },
+];
+
+export const HISTORY_DEMOS: WorkHistoryRecord[] = [
+  {
+    id: 'CMP-001',
+    title: 'Operational error on dialysis machine HD-01',
+    description: 'Dialysis machine HD-01 is showing an operational error during the pre-treatment check. Please inspect the machine, identify the issue and complete maintenance before final verification.',
+    raisedBy: HISTORY_PEOPLE[0],
+    machine: 'HD-01',
+    priority: 'High',
+    status: 'Resolved',
+    category: 'Complaint',
+    demo: true,
+    events: [
+      { title: 'Complaint Raised', actor: HISTORY_PEOPLE[0], at: '2026-12-01T09:15:00', description: 'Dialysis machine HD-01 showing an operational error. The original photograph was attached for the maintenance team.', to: 'Submitted', phase: 'completed', photos: [HISTORY_PHOTOS[0]] },
+      { title: 'Complaint Received', actor: HISTORY_PEOPLE[1], at: '2026-12-01T09:25:00', description: 'Complaint acknowledged and accepted for inspection.', from: 'Submitted', to: 'Received', phase: 'completed' },
+      { title: 'Machine Inspection', actor: HISTORY_PEOPLE[1], at: '2026-12-01T09:45:00', description: 'Machine inspected and issue identified. Connections and tubing were checked and inspection photographs were recorded.', from: 'Received', to: 'Inspected', phase: 'completed', photos: [HISTORY_PHOTOS[1]] },
+      { title: 'Maintenance Started', actor: HISTORY_PEOPLE[1], at: '2026-12-01T10:05:00', description: 'Maintenance and troubleshooting started. The machine remained unavailable during the work.', from: 'Inspected', to: 'In progress', phase: 'completed' },
+      { title: 'Maintenance Completed', actor: HISTORY_PEOPLE[1], at: '2026-12-01T10:45:00', description: 'Required maintenance completed. Connections were checked again and an after-maintenance photograph was attached.', from: 'In progress', to: 'Awaiting verification', phase: 'completed', photos: [HISTORY_PHOTOS[2]] },
+      { title: 'Final Verification', actor: HISTORY_PEOPLE[0], at: '2026-12-01T11:00:00', description: 'The Doctor inspected the machine and verified the completed maintenance work.', from: 'Awaiting verification', to: 'Verified', phase: 'completed' },
+      { title: 'Complaint Resolved', actor: HISTORY_PEOPLE[0], at: '2026-12-01T11:10:00', description: 'The Doctor closed the complaint after final verification. All supporting photographs remain linked to their original activities.', from: 'Verified', to: 'Resolved', phase: 'completed' },
+    ],
+  },
+  {
+    id: 'CMP-002',
+    title: 'Pressure alarm during machine preparation',
+    description: 'An intermittent pressure alarm was reported on HD-08 during preparation. The biomedical team is investigating the connections and pressure monitoring assembly.',
+    raisedBy: HISTORY_PEOPLE[2],
+    machine: 'HD-08',
+    priority: 'Medium',
+    status: 'In progress',
+    category: 'Maintenance',
+    demo: true,
+    events: [
+      { title: 'Complaint Raised', actor: HISTORY_PEOPLE[2], at: '2026-12-02T08:30:00', description: 'Reported an intermittent pressure alarm before treatment preparation was completed.', to: 'Submitted', phase: 'completed', photos: [HISTORY_PHOTOS[0]] },
+      { title: 'Complaint Received', actor: HISTORY_PEOPLE[3], at: '2026-12-02T08:42:00', description: 'Acknowledged the report and accepted the maintenance assignment.', from: 'Submitted', to: 'Received', phase: 'completed' },
+      { title: 'Machine Inspection', actor: HISTORY_PEOPLE[3], at: '2026-12-02T09:05:00', description: 'Inspected the pressure monitoring connections and recorded the inspection photograph.', from: 'Received', to: 'Inspected', phase: 'completed', photos: [HISTORY_PHOTOS[1]] },
+      { title: 'Maintenance Started', actor: HISTORY_PEOPLE[3], at: '2026-12-02T09:20:00', description: 'Troubleshooting is in progress. Final checks have not yet been completed.', from: 'Inspected', to: 'In progress', phase: 'current' },
+      { title: 'Final Verification', actor: HISTORY_PEOPLE[2], description: 'Planned next step after the technician completes maintenance. No verification has been recorded.', phase: 'pending' },
+    ],
+  },
+  {
+    id: 'REQ-003',
+    title: 'Request inspection of the HD-19 display',
+    description: 'The display on HD-19 responds intermittently. A technician inspection has been requested before further use. The request is awaiting acknowledgement.',
+    raisedBy: HISTORY_PEOPLE[0],
+    machine: 'HD-19',
+    priority: 'High',
+    status: 'Submitted',
+    category: 'Request',
+    demo: true,
+    events: [
+      { title: 'Inspection Requested', actor: HISTORY_PEOPLE[0], at: '2026-12-03T10:10:00', description: 'Requested an inspection of the intermittently responding display and attached a photograph.', to: 'Submitted', phase: 'current', photos: [HISTORY_PHOTOS[0]] },
+      { title: 'Technician Acknowledgement', actor: HISTORY_PEOPLE[1], description: 'Awaiting acknowledgement. No inspection or maintenance activity has been recorded.', phase: 'pending' },
+    ],
+  },
+];
+
+export const MANDATORY_TESTS = ['Anti-HCV RNA PCR', 'HBsAg', 'HIV', 'Serum Potassium (K+)'];
+export const INVESTIGATION_TESTS = [...MANDATORY_TESTS, 'CBC', 'Serum Creatinine', 'Electrolytes', 'Serum Albumin', 'Baseline Dry Weight'];
+export const CLINICAL_POOLS = ['Negative Pool N', 'HCV Pool PC', 'HBV Isolation PB'];
+export const TECHNICIAN_OPTIONS = ['Tech Ramesh', 'Tech Suresh', 'Tech Priya', 'Tech Anbarasu'];
+
+export const validOrderId = (value?: string) => /^\d{1,2}$/.test(value || '');
+export const validDemographics = (patient: Pick<ClinicalRecord, 'age' | 'sex'>) =>
+  Number.isInteger(patient.age) && patient.age > 0 && patient.age <= 120 && ['M', 'F', 'O', 'Male', 'Female', 'Other'].includes(patient.sex);
+export const validVitals = (vitals: ClinicalRecord['vitals']) =>
+  Boolean(
+    vitals &&
+      /^\d{2,3}\/\d{2,3}$/.test(vitals.bp) &&
+      Number(vitals.pulse) > 0 &&
+      Number(vitals.spo2) > 0 &&
+      Number(vitals.spo2) <= 100 &&
+      Number(vitals.dry) > 0 &&
+      Number(vitals.arrival) > 0
+  );
+export const isInpatientRecord = (p: ClinicalRecord) => p.pathway === 'IP' || p.id.startsWith('IP-');
+export const requiredClinicalReports = (p: ClinicalRecord) => (p.status === 'New Consultation' ? [] : [...new Set(p.prescribed)]);
+export const submittedClinicalReports = (p: ClinicalRecord) => requiredClinicalReports(p).filter(test => Boolean(p.uploads[test]?.data)).length;
+export const prescribedClinical = (p: ClinicalRecord) => (p.status === 'New Consultation' ? [] : p.prescribed);
+export const pendingClinical = (p: ClinicalRecord) => requiredClinicalReports(p).length - submittedClinicalReports(p);
+
+export function clinicalSampleReport(name: string, test: string): ClinicalUpload {
+  const line = `TSRMMCHRC - Sample laboratory record | ${name} | ${test} | For interface review only`;
+  const stream = `BT /F1 12 Tf 40 750 Td (${line.replace(/[()]/g, '')}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 900 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((obj, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return {
+    orderId: String(Math.max(1, INVESTIGATION_TESTS.indexOf(test) + 1)),
+    name: `${test.replace(/[^a-z0-9]/gi, '-')}-report.pdf`,
+    mime: 'application/pdf',
+    data: `data:application/pdf;base64,${btoa(pdf)}`,
+  };
+}
+
+export const CLINICAL_SEEDS: ClinicalRecord[] = [
+  { id: '2563-1025', name: 'M. Lakshmi', age: 46, sex: 'F', blood: 'B+', status: 'Pending Schedule', pool: CLINICAL_POOLS[0], prescribed: MANDATORY_TESTS, note: 'Screening reviewed: Anti-HCV Neg, HBsAg Neg, HIV Neg. Baseline vitals stable. Approved for Pool N.' },
+  { id: '2563-4412', name: 'K. Ramamurthy', age: 61, sex: 'M', blood: 'O+', status: 'Pending Schedule', pool: CLINICAL_POOLS[1], prescribed: ['Anti-HCV RNA PCR', 'HBsAg', 'Serum Potassium (K+)'], note: 'Anti-HCV RNA PCR Reactive. Dedicated machine isolation pool PC approved.' },
+  { id: 'IP-2026-9044', name: 'P. Shanthi', age: 52, sex: 'F', blood: 'A+', status: 'Pending Schedule', pool: CLINICAL_POOLS[0], prescribed: ['Serum Potassium (K+)', 'CBC'], note: 'Inpatient nephrology review completed. Viral screening non-reactive. Cleared for Pool N.' },
+  { id: '2563-4501', name: 'Selvi Kumar', age: 54, sex: 'F', blood: 'B+', status: 'Awaiting Reports', prescribed: ['Anti-HCV RNA PCR', 'Serum Potassium (K+)'], criticalAlert: 'Potassium report pending', alertPriority: 'warning' },
+  { id: '2563-4518', name: 'Joseph Daniel', age: 44, sex: 'M', blood: 'AB+', status: 'Awaiting Reports', prescribed: ['HBsAg'] },
+  { id: 'IP-2026-8941', name: 'Lakshmi Narayanan', age: 57, sex: 'F', blood: 'O-', status: 'Awaiting Reports', prescribed: ['Serum Potassium (K+)'] },
+  { id: '2563-4410', name: 'Nandhini Rao', age: 43, sex: 'F', blood: 'A+', status: 'New Consultation', prescribed: [] },
+  { id: 'IP-2026-9012', name: 'Revathi Mani', age: 60, sex: 'F', blood: 'B+', status: 'Reports Uploaded', prescribed: ['Anti-HCV RNA PCR', 'HBsAg'] },
+  { id: '2563-1027', name: 'A. Fathima', age: 51, sex: 'F', blood: 'AB+', status: 'Completed', pool: CLINICAL_POOLS[2], prescribed: [], note: 'Previous dialysis completed.', schedule: '25 Nov 2025 · 04:00 PM (Evening Shift) · Machine HD-19 · HBV Isolation PB' },
+  { id: '2563-1024', name: 'R. Krishnan', age: 58, sex: 'M', blood: 'O+', status: 'Scheduled', pool: CLINICAL_POOLS[0], prescribed: ['HCV RNA PCR'], note: 'Clinical eligibility confirmed.', sessionId: '1024-HD04-N-281126-MR-0006', schedule: '28 Nov 2026 · 07:00 AM (Morning Shift) · Machine HD-04 (Bay FS2) · Negative Pool N' },
+].map(row => ({
+  phone: row.id === '2563-1024' ? '9876543210' : 'Not recorded',
+  doctor: 'Dr. Meera Raman',
+  diagnosis: 'CKD stage 5',
+  other: '',
+  pool: '',
+  note: '',
+  access: 'AV Fistula',
+  schedule: '',
+  ...row,
+  status: row.status as ClinicalRecord['status'],
+  alertPriority: row.alertPriority as ClinicalRecord['alertPriority'],
+  uploads: Object.fromEntries(
+    ['Pending Schedule', 'Reports Uploaded'].includes(row.status)
+      ? (row.prescribed || []).map(test => [test, clinicalSampleReport(row.name, test)])
+      : []
+  ),
+  screening: {
+    'Anti-HCV': row.pool === CLINICAL_POOLS[1] ? 'Positive' : row.pool ? 'Negative' : 'Pending',
+    HBsAg: row.pool ? 'Negative' : 'Pending',
+    HIV: row.pool ? 'Negative' : 'Pending',
+  },
+  vitals: row.status === 'New Consultation' ? null : { bp: '128/82', pulse: '76', spo2: '98', dry: '64.5', arrival: '67.0' },
+  vitalsSource: row.status === 'New Consultation' ? undefined : ('Demo' as const),
+}));
+
+export const TECHNICIAN_SLOTS = [
+  { patient: 'Rajesh Kumar', uhid: '2563-3101', shift: 'Morning', time: '07:00 AM' },
+  { patient: 'Meena Lakshmi', uhid: '2563-3102', shift: 'Afternoon', time: '11:30 AM' },
+  { patient: 'S. Karthik', uhid: '2563-3103', shift: 'Evening', time: '04:00 PM' },
+];
+
+export const TECHNICIAN_CLINICAL_SEEDS: ClinicalRecord[] = (
+  [
+    ['2563-3101', 'Rajesh Kumar', 'MR'],
+    ['2563-3102', 'Meena Lakshmi', 'AF'],
+    ['2563-3103', 'S. Karthik', 'EV'],
+  ] as const
+).map(([id, name, shift], index) => ({
+  id,
+  name,
+  age: [48, 52, 45][index],
+  sex: ['M', 'F', 'M'][index],
+  blood: ['B+', 'O+', 'A+'][index],
+  phone: 'Not recorded',
+  diagnosis: '',
+  pathway: 'OPD',
+  status: 'Scheduled',
+  prescribed: [],
+  uploads: {},
+  other: '',
+  pool: CLINICAL_POOLS[0],
+  note: 'Local sample: scheduled and cleared for dialysis.',
+  access: 'Not recorded',
+  vitals: { bp: ['130/80', '126/82', '128/84'][index], pulse: ['78', '80', '76'][index], spo2: '98', dry: ['65', '58', '70'][index], arrival: ['67', '60', '72'][index] },
+  vitalsSource: 'Demo',
+  screening: {},
+  screeningReviewed: true,
+  criticalAlert: '',
+  criticalAlertApplicable: false,
+  complication: '',
+  sessionId: createSessionId(id, FLEET[3], '2026-11-28', shift, index + 1),
+  schedule: `HD-04 · ${shift} · Scheduled local sample`,
+  doctor: 'Dr. Meera Raman',
+}));
+
+export const INPATIENT_ADMISSIONS = [
+  { id: 'IP-2026-8941', uhid: '2563-2048', name: 'Lakshmi Narayanan', age: 57, sex: 'F', blood: 'O-', ward: 'Nephro Ward A', bed: 'Bed 14' },
+  { id: 'IP-2026-9044', uhid: '2563-2244', name: 'P. Shanthi', age: 52, sex: 'F', blood: 'A+', ward: 'Nephro Ward B', bed: 'Bed 09' },
+  { id: 'IP-2026-9012', uhid: '2563-2212', name: 'Revathi Mani', age: 60, sex: 'F', blood: 'B+', ward: 'Nephro Ward B', bed: 'Bed 12' },
+].map((admission, index) => ({
+  ...admission,
+  attenderName: ['S. Narayanan', 'K. Kumar', 'M. Mani'][index],
+  attender: ['9876502048', '9876502244', '9876502212'][index],
+  doctor: 'Dr. Meera Raman',
+  vitals: { bp: ['138/86', '128/82', '134/84'][index], pulse: String(78 + index * 2), spo2: '98', dry: ['64.5', '58.0', '62.0'][index], arrival: ['67.0', '60.1', '64.0'][index] },
+}));
+
+export function normalizeClinicalRecords(records: ClinicalRecord[]): ClinicalRecord[] {
+  const seeds = [...CLINICAL_SEEDS, ...TECHNICIAN_CLINICAL_SEEDS];
+  return [...records, ...seeds.filter(seed => !records.some(record => record.id === seed.id))].map(original => {
+    const queueSeed = TECHNICIAN_CLINICAL_SEEDS.find(seed => seed.id === original.id);
+    const base = queueSeed && original.status === 'New Consultation' && !original.requestedAt && !original.sessionId ? queueSeed : original;
+    const admission = INPATIENT_ADMISSIONS.find(item => item.id === base.id);
+    const record: ClinicalRecord = {
+      ...base,
+      uploads: Object.fromEntries(
+        Object.entries(base.uploads || {}).map(([test, upload]) => {
+          const sample = clinicalSampleReport(base.name, test);
+          return [
+            test,
+            !validOrderId(upload.orderId)
+              ? upload.data === sample.data
+                ? { ...upload, orderId: sample.orderId }
+                : { ...upload, previousOrderId: upload.previousOrderId || upload.orderId, orderId: '' }
+              : upload,
+          ];
+        })
+      ),
+      uhid: base.uhid || admission?.uhid,
+      attenderName: base.attenderName || admission?.attenderName,
+      attender: base.attender || admission?.attender,
+      doctor: base.doctor || admission?.doctor,
+      vitals: base.vitals || null,
+    };
+    const known = queueSeed || CLINICAL_SEEDS.find(seed => seed.id === record.id) || admission;
+    if (!validDemographics(record) && known && validDemographics(known)) {
+      record.age = known.age;
+      record.sex = known.sex;
+    }
+    if (record.status === 'New Consultation' && record.vitalsSource !== 'Doctor') {
+      record.vitals = null;
+      record.vitalsSource = undefined;
+      record.vitalsRecordedAt = undefined;
+    }
+    const demoVitals = queueSeed?.vitals || CLINICAL_SEEDS.find(seed => seed.id === record.id)?.vitals;
+    if (record.status !== 'New Consultation' && record.vitalsSource !== 'Doctor' && !validVitals(record.vitals) && demoVitals) {
+      record.vitals = demoVitals;
+      record.vitalsSource = 'Demo';
+    }
+    if (record.status === 'New Consultation' && !record.requestedAt) {
+      record.prescribed = [];
+      record.customReports = [];
+      record.pool = '';
+      record.schedule = '';
+      record.sessionId = undefined;
+      record.screening = {};
+      record.screeningReviewed = false;
+      if (!record.criticalAlertUpdatedAt) {
+        record.complication = '';
+        record.criticalAlert = '';
+        record.criticalAlertApplicable = false;
+      }
+    }
+    return record;
+  });
+}
+
+export function patientCriticalAlert(patient: ClinicalRecord): string {
+  if (patient.criticalAlertApplicable === false) return '';
+  return (patient.criticalAlert ?? CLINICAL_SEEDS.find(seed => seed.id === patient.id)?.criticalAlert ?? '').trim();
+}
+
+export const CLINICAL_SHIFTS = [
+  { code: 'MR', name: 'Morning', time: '07:00 AM', range: '07:00 AM – 11:00 AM' },
+  { code: 'AF', name: 'Afternoon', time: '11:30 AM', range: '11:30 AM – 03:30 PM' },
+  { code: 'EV', name: 'Evening', time: '04:00 PM', range: '04:00 PM – 08:00 PM' },
+];
+
+export function calendarAvailability(machines: Machine[], bookings: Booking[], date: string) {
+  const total = machines.length * CLINICAL_SHIFTS.length;
+  const occupied = machines.reduce(
+    (count, machine) => count + CLINICAL_SHIFTS.filter(shift => bookings.some(booking => booking.machine === machine.id && booking.date === date && booking.shift === shift.code)).length,
+    0
+  );
+  return { available: total - occupied, total };
+}
+
+export function calendarAvailabilityTone({ available, total }: { available: number; total: number }) {
+  if (!total) return TONES.MAINTENANCE;
+  if (!available) return TONES.HOLD;
+  return available > total / 2 ? TONES.READY : TONES['PENDING VERIFICATION'];
+}
+
+export const poolMachineIds = (pool: string) =>
+  pool === CLINICAL_POOLS[0] ? Array.from({ length: 14 }, (_, i) => i + 1) : pool === CLINICAL_POOLS[1] ? [15, 16, 17, 18, 20] : pool === CLINICAL_POOLS[2] ? [19] : pool === 'Isolation Group S' ? [24, 25] : [];
+
+export const localDateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const clinicalSlotBooked = (machine: number, date: string, shift: string, bookings: Booking[]) =>
+  bookings.some(b => b.machine === machine && b.date === date && b.shift === shift) || (date === '2026-11-28' && machine === 4 && shift === 'MR');
+
+export const schedulingPoolLabel = (pool: string) =>
+  `${machinePoolName(pool)} · ${pool === 'Isolation Group S' ? 'Machines HD-24 & HD-25' : pool === CLINICAL_POOLS[0] ? 'Machines 01–14' : pool === CLINICAL_POOLS[1] ? 'Machines 15–18, 20' : 'Machine 19'}`;
+
+export const readySchedulingMachines = (pool: string, machines: Machine[]) => machines.filter(m => m.status === 'READY' && poolMachineIds(pool).includes(m.id));
+
+export const freeSchedulingMachines = (pool: string, machines: Machine[], bookings: Booking[], patientName: string, date: string, shift: string) => {
+  if (!date || date < localDateKey(new Date()) || bookings.some(b => b.patient === patientName && b.date === date && b.shift === shift)) return [];
+  return readySchedulingMachines(pool, machines).filter(m => !clinicalSlotBooked(m.id, date, shift, bookings));
+};
