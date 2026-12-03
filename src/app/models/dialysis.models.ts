@@ -10,6 +10,9 @@ export interface Machine {
   serial?: string;
   model?: string;
   technician?: string;
+  nurse?: string;
+  pgDoctor?: string;
+  jrDoctor?: string;
   adminLocked?: boolean;
   lockReason?: string;
   cleaningRequired?: boolean;
@@ -432,12 +435,31 @@ export function nextSessionSequence(bookings: Booking[]): number {
   return bookings.reduce((largest, booking) => Math.max(largest, Number(booking.id.match(/-(\d+)$/)?.[1] || 0)), 0) + 1;
 }
 
-export const FLEET: Machine[] = Array.from({ length: 27 }, (_, i) => ({
-  id: i + 1,
-  pool: categoryForMachine(i + 1).key,
-  bay: `${i < 10 ? 'FS' : i < 20 ? 'GR' : 'IS'}${(i % 10) + 1}`,
-  status: ([2, 8, 16].includes(i) ? 'HOLD' : [12, 25].includes(i) ? 'MAINTENANCE' : i % 3 === 0 && i !== 3 ? 'READY' : 'IN-SESSION') as Status,
-}));
+export const TECHNICIAN_OPTIONS = ['Tech Ramesh', 'Tech Suresh', 'Tech Priya', 'Tech Anbarasu', 'Tech Arun Raj', 'Tech Karthik'];
+export const NURSE_STAFF_OPTIONS = ['Nurse Anjali Devi', 'Nurse Kavitha S', 'Nurse Meenakshi R', 'Nurse Divya Menon', 'Nurse Revathi B'];
+export const PG_DOCTOR_OPTIONS = ['Dr. Harish V (PG)', 'Dr. Niveditha S (PG)', 'Dr. Praveen K (PG)', 'Dr. Sneha M (PG)'];
+export const JR_DOCTOR_OPTIONS = ['Dr. Vignesh R (JR)', 'Dr. Keerthana P (JR)', 'Dr. Sanjay N (JR)', 'Dr. Aishwarya T (JR)'];
+
+export function defaultMachineStaff(id: number): Pick<Machine, 'technician' | 'nurse' | 'pgDoctor' | 'jrDoctor'> {
+  const idx = Math.max(0, id - 1);
+  return {
+    technician: id === 4 ? TECHNICIAN_OPTIONS[0] : TECHNICIAN_OPTIONS[idx % TECHNICIAN_OPTIONS.length],
+    nurse: NURSE_STAFF_OPTIONS[idx % NURSE_STAFF_OPTIONS.length],
+    pgDoctor: PG_DOCTOR_OPTIONS[idx % PG_DOCTOR_OPTIONS.length],
+    jrDoctor: JR_DOCTOR_OPTIONS[idx % JR_DOCTOR_OPTIONS.length],
+  };
+}
+
+export const FLEET: Machine[] = Array.from({ length: 27 }, (_, i) => {
+  const id = i + 1;
+  return {
+    id,
+    pool: categoryForMachine(id).key,
+    bay: `${i < 10 ? 'FS' : i < 20 ? 'GR' : 'IS'}${(i % 10) + 1}`,
+    status: ([2, 8, 16].includes(i) ? 'HOLD' : [12, 25].includes(i) ? 'MAINTENANCE' : i % 3 === 0 && i !== 3 ? 'READY' : 'IN-SESSION') as Status,
+    ...defaultMachineStaff(id),
+  };
+});
 
 export const INITIAL_LOGS: Log[] = [
   { time: '10:42:18', user: 'NUR-014', action: 'Cleaning verified', detail: 'HD-01 · HOLD → READY' },
@@ -631,7 +653,6 @@ export const HISTORY_DEMOS: WorkHistoryRecord[] = [
 export const MANDATORY_TESTS = ['Anti-HCV RNA PCR', 'HBsAg', 'HIV', 'Serum Potassium (K+)'];
 export const INVESTIGATION_TESTS = [...MANDATORY_TESTS, 'CBC', 'Serum Creatinine', 'Electrolytes', 'Serum Albumin', 'Baseline Dry Weight'];
 export const CLINICAL_POOLS = ['Negative Pool N', 'HCV Pool PC', 'HBV Isolation PB'];
-export const TECHNICIAN_OPTIONS = ['Tech Ramesh', 'Tech Suresh', 'Tech Priya', 'Tech Anbarasu'];
 
 export const validOrderId = (value?: string) => /^\d{1,2}$/.test(value || '');
 export const validDemographics = (patient: Pick<ClinicalRecord, 'age' | 'sex'>) =>

@@ -32,6 +32,7 @@ import {
   categoryForMachine,
   categoryForPool,
   createSessionId,
+  defaultMachineStaff,
   machineCleaner,
   machinePoolName,
   machineStatusLabel,
@@ -88,7 +89,17 @@ export class DialysisStateService {
   );
   readonly storedMachines = signal<Machine[]>(
     loadLocal('tsr-fleet-v3', FLEET, saved =>
-      saved.map(m => ({ ...m, pool: m.id > 27 ? m.pool : categoryForMachine(m.id).key }))
+      saved.map(m => {
+        const defaults = defaultMachineStaff(m.id);
+        return {
+          ...m,
+          pool: m.id > 27 ? m.pool : categoryForMachine(m.id).key,
+          technician: m.technician || defaults.technician,
+          nurse: m.nurse || defaults.nurse,
+          pgDoctor: m.pgDoctor || defaults.pgDoctor,
+          jrDoctor: m.jrDoctor || defaults.jrDoctor,
+        };
+      })
     )
   );
   readonly logs = signal<Log[]>(loadLocal('tsr-audit-v3', INITIAL_LOGS));

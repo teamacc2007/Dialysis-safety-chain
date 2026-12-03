@@ -8,9 +8,12 @@ import {
   HistoryPhoto,
   INITIAL_USERS,
   INPUT_CLS,
+  JR_DOCTOR_OPTIONS,
   MACHINE_GROUP_NAMES,
   Machine,
+  NURSE_STAFF_OPTIONS,
   PANEL_CLS,
+  PG_DOCTOR_OPTIONS,
   PRIMARY_CLS,
   PortalUser,
   ROLES,
@@ -21,6 +24,7 @@ import {
   TONES,
   WorkHistoryRecord,
   categoryForPool,
+  defaultMachineStaff,
   machinePoolName,
   machineStatusGroup,
   machineStatusLabel,
@@ -296,9 +300,9 @@ export class OverviewChartsComponent {
         @for (m of filteredMachines(); track m.id) {
           <article
             tabindex="0"
-            [attr.aria-label]="'View HD-' + m.id + ' machine details'"
-            (click)="state.reviewMachine(m.id)"
-            (keydown.enter)="state.reviewMachine(m.id)"
+            [attr.aria-label]="'View HD-' + m.id + ' assigned staff details'"
+            (click)="openStaffDetails(m.id)"
+            (keydown.enter)="openStaffDetails(m.id)"
             class="min-w-0 cursor-pointer rounded-2xl border border-[#e7e1e6] bg-white p-4 shadow-sm transition-all duration-200 hover:border-[#cdb2bd] hover:shadow-surface"
           >
             <div class="mb-4 flex items-center justify-between">
@@ -314,8 +318,11 @@ export class OverviewChartsComponent {
             <p class="mb-3 mt-1 text-sm text-slate-600">Bay {{ m.bay }}{{ m.id === 19 ? ' · Strict isolation' : '' }}</p>
             <app-badge [status]="m.status" />
             <p class="mt-4 min-h-5 text-xs text-slate-600">{{ machineSubtitle(m) }}</p>
-            <button type="button" [class]="btnCls + ' mt-4 w-full'" (click)="$event.stopPropagation(); openAction(m)">
-              {{ m.status === 'HOLD' || m.status === 'PENDING VERIFICATION' ? 'Review Cleaning' : 'View machine history' }}
+            <p class="mt-1.5 truncate text-xs text-slate-500">
+              {{ m.technician || defaultStaff(m.id).technician }} · {{ m.nurse || defaultStaff(m.id).nurse }}
+            </p>
+            <button type="button" [class]="btnCls + ' mt-4 w-full justify-between'" (click)="$event.stopPropagation(); openStaffDetails(m.id)">
+              <span>View assigned staff</span>
               <app-icon name="arrow" className="h-4 w-4" />
             </button>
           </article>
@@ -443,13 +450,14 @@ export class MachineFloorComponent {
     return 'Locked until cleaning approval';
   }
 
-  openAction(m: Machine): void {
-    if (m.status === 'HOLD' || m.status === 'PENDING VERIFICATION') {
-      this.state.reviewMachine(m.id);
-    } else {
-      this.state.selectedMachineId.set(m.id);
-      this.state.modal.set('Machine history');
-    }
+  defaultStaff(id: number) {
+    return defaultMachineStaff(id);
+  }
+
+  openStaffDetails(id: number): void {
+    this.state.selectedMachineId.set(id);
+    this.state.inspections.set([]);
+    this.state.modal.set('Machine Staff Details');
   }
 }
 
@@ -563,59 +571,200 @@ export class MachineHistoryComponent {
 }
 
 @Component({
-  selector: 'app-technician-assignment',
+  selector: 'app-machine-staff-details',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, BadgeComponent, IconComponent],
   template: `
-    <section class="mt-5 space-y-3 border-t border-slate-200 pt-4">
-      <h3 class="font-semibold">Machine assignment</h3>
-      <p class="text-sm text-slate-600">
-        {{ machine().asset || 'HD-' + pad(machine().id) }} · {{ machine().model || 'Fresenius 4008S' }} ·
-        {{ machine().serial || 'SN-6TRV-' + machine().id }}
-      </p>
-      <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-        Responsible Technician
-        <select [class]="inputCls" [ngModel]="name()" (ngModelChange)="name.set($event); saved.set(false)">
-          @for (option of options; track option) {
-            <option [value]="option">{{ option }}</option>
+    <div class="space-y-5">
+      <!-- Machine Header Banner -->
+      <section class="rounded-2xl border border-[#e9dfe4] bg-[#fcf9fb] p-4 md:p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex items-center gap-3.5">
+            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#e6cdd5] bg-white text-[#6B1D2F] shadow-sm">
+              <app-icon name="machine" className="h-6 w-6" />
+            </span>
+            <div>
+              <h3 class="text-lg font-semibold text-slate-900">HD-{{ pad(machine().id) }}-6TRV</h3>
+              <p class="mt-0.5 text-sm text-slate-600">
+                Bay {{ machine().bay }} · {{ poolLabel() }} · {{ machine().model || 'Fresenius 4008S' }}
+              </p>
+              <p class="mt-0.5 font-mono text-xs text-slate-500">
+                {{ machine().asset || 'HD-' + pad(machine().id) }} · {{ machine().serial || 'SN-6TRV-' + machine().id }}
+              </p>
+            </div>
+          </div>
+          <app-badge [status]="machine().status" />
+        </div>
+      </section>
+
+      <!-- Staff Section Header -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h4 class="text-base font-semibold text-slate-900">Assigned Clinical Staff</h4>
+          <p class="mt-0.5 text-xs text-slate-600">Prefixed care team responsible for this machine</p>
+        </div>
+        @if (canEdit() && !editing()) {
+          <button type="button" [class]="btnCls" (click)="startEdit()">
+            <app-icon name="settings" className="h-4 w-4" />
+            Edit Staff
+          </button>
+        }
+      </div>
+
+      @if (!editing()) {
+        <!-- Clean 2x2 Staff Display Grid -->
+        <div class="grid gap-3 sm:grid-cols-2">
+          @for (card of staffCards(); track card.role) {
+            <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(30,20,25,0.03)]">
+              <div class="flex items-center justify-between gap-2">
+                <span class="rounded-md bg-[#f7edf0] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#6B1D2F]">
+                  {{ card.role }}
+                </span>
+                <span class="text-xs text-slate-500">{{ card.dept }}</span>
+              </div>
+              <p class="mt-3 text-base font-semibold text-slate-900">{{ card.name }}</p>
+            </article>
           }
-        </select>
-      </label>
-      <button type="button" [disabled]="saved()" [class]="saved() ? btnCls : primaryCls" (click)="assign()">
-        {{ saved() ? 'Technician Reassigned' : 'Reassign Technician' }}
-      </button>
-    </section>
+        </div>
+      } @else {
+        <!-- Clean Inline Staff Edit Form -->
+        <form class="space-y-4 rounded-2xl border border-[#e3cdd5] bg-[#fcf9fb] p-4 md:p-5" (ngSubmit)="saveChanges()">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              Technician *
+              <select required name="technician" [class]="inputCls" [ngModel]="draftTech()" (ngModelChange)="draftTech.set($event)">
+                @for (option of techOptions(); track option) {
+                  <option [value]="option">{{ option }}</option>
+                }
+              </select>
+            </label>
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              Nurse *
+              <select required name="nurse" [class]="inputCls" [ngModel]="draftNurse()" (ngModelChange)="draftNurse.set($event)">
+                @for (option of nurseOptions(); track option) {
+                  <option [value]="option">{{ option }}</option>
+                }
+              </select>
+            </label>
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              PG (Postgraduate) *
+              <select required name="pgDoctor" [class]="inputCls" [ngModel]="draftPg()" (ngModelChange)="draftPg.set($event)">
+                @for (option of pgOptions(); track option) {
+                  <option [value]="option">{{ option }}</option>
+                }
+              </select>
+            </label>
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              JR (Junior Resident) *
+              <select required name="jrDoctor" [class]="inputCls" [ngModel]="draftJr()" (ngModelChange)="draftJr.set($event)">
+                @for (option of jrOptions(); track option) {
+                  <option [value]="option">{{ option }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="flex flex-wrap justify-end gap-2 pt-1">
+            <button type="button" [class]="btnCls" (click)="editing.set(false)">Cancel</button>
+            <button type="submit" [class]="primaryCls">
+              <app-icon name="check" className="h-4 w-4" />
+              Save Staff Assignment
+            </button>
+          </div>
+        </form>
+      }
+
+      @if (machine().status === 'HOLD') {
+        <div class="flex justify-end border-t border-slate-100 pt-3">
+          <button type="button" [class]="btnCls" (click)="viewLockReason.emit()">
+            <app-icon name="lock" className="h-4 w-4" />
+            View Lock Reason
+          </button>
+        </div>
+      }
+    </div>
   `,
 })
-export class TechnicianAssignmentComponent {
+export class MachineStaffDetailsComponent {
   readonly machine = input.required<Machine>();
-  readonly save = output<string>();
+  readonly canEdit = input<boolean>(true);
+  readonly saveStaff = output<{ technician: string; nurse: string; pgDoctor: string; jrDoctor: string }>();
+  readonly viewLockReason = output<void>();
 
   readonly btnCls = BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
-  readonly options = TECHNICIAN_OPTIONS;
 
-  readonly name = signal(TECHNICIAN_OPTIONS[0]);
-  readonly saved = signal(false);
+  readonly editing = signal(false);
+  readonly draftTech = signal('');
+  readonly draftNurse = signal('');
+  readonly draftPg = signal('');
+  readonly draftJr = signal('');
   private lastMachineId = -1;
 
   ngDoCheck(): void {
     const m = this.machine();
     if (this.lastMachineId !== m.id) {
       this.lastMachineId = m.id;
-      this.name.set(m.technician || TECHNICIAN_OPTIONS[0]);
-      this.saved.set(false);
+      this.editing.set(false);
+      this.resetDrafts();
     }
   }
+
+  private resolvedStaff() {
+    const m = this.machine();
+    const d = defaultMachineStaff(m.id);
+    return {
+      technician: m.technician || d.technician!,
+      nurse: m.nurse || d.nurse!,
+      pgDoctor: m.pgDoctor || d.pgDoctor!,
+      jrDoctor: m.jrDoctor || d.jrDoctor!,
+    };
+  }
+
+  readonly staffCards = computed(() => {
+    const s = this.resolvedStaff();
+    return [
+      { role: 'TECHNICIAN', dept: 'Dialysis Operations', name: s.technician },
+      { role: 'NURSE', dept: 'Renal Care Nursing', name: s.nurse },
+      { role: 'PG', dept: 'Nephrology Resident', name: s.pgDoctor },
+      { role: 'JR', dept: 'Junior Resident', name: s.jrDoctor },
+    ];
+  });
+
+  readonly techOptions = computed(() => [...new Set([...TECHNICIAN_OPTIONS, this.resolvedStaff().technician])]);
+  readonly nurseOptions = computed(() => [...new Set([...NURSE_STAFF_OPTIONS, this.resolvedStaff().nurse])]);
+  readonly pgOptions = computed(() => [...new Set([...PG_DOCTOR_OPTIONS, this.resolvedStaff().pgDoctor])]);
+  readonly jrOptions = computed(() => [...new Set([...JR_DOCTOR_OPTIONS, this.resolvedStaff().jrDoctor])]);
 
   pad(n: number): string {
     return String(n).padStart(2, '0');
   }
 
-  assign(): void {
-    this.save.emit(this.name());
-    this.saved.set(true);
+  poolLabel(): string {
+    return categoryForPool(this.machine().pool).label;
+  }
+
+  private resetDrafts(): void {
+    const s = this.resolvedStaff();
+    this.draftTech.set(s.technician);
+    this.draftNurse.set(s.nurse);
+    this.draftPg.set(s.pgDoctor);
+    this.draftJr.set(s.jrDoctor);
+  }
+
+  startEdit(): void {
+    this.resetDrafts();
+    this.editing.set(true);
+  }
+
+  saveChanges(): void {
+    this.saveStaff.emit({
+      technician: this.draftTech(),
+      nurse: this.draftNurse(),
+      pgDoctor: this.draftPg(),
+      jrDoctor: this.draftJr(),
+    });
+    this.editing.set(false);
   }
 }
 
@@ -624,40 +773,74 @@ export class TechnicianAssignmentComponent {
   standalone: true,
   imports: [FormsModule, IconComponent],
   template: `
-    <form class="space-y-4" (ngSubmit)="submit()">
-      <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-        Machine Asset ID
-        <input required name="asset" [ngModel]="asset()" (ngModelChange)="asset.set($event)" [class]="inputCls" [placeholder]="'HD-' + nextId()" />
-      </label>
-      <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-        Hardware Serial No.
-        <input required name="serial" [ngModel]="serial()" (ngModelChange)="serial.set($event)" [class]="inputCls" placeholder="Enter unique hardware serial" />
-      </label>
-      <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-        Model
-        <input required name="model" [ngModel]="model()" (ngModelChange)="model.set($event)" [class]="inputCls" placeholder="Fresenius 4008S" />
-      </label>
-      <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-        Floor Bay
-        <input required name="bay" [ngModel]="bay()" (ngModelChange)="bay.set($event)" [class]="inputCls" placeholder="FS5" />
-      </label>
-      <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-        Technician *
-        <select required name="technician" [ngModel]="technician()" (ngModelChange)="technician.set($event)" [class]="inputCls">
-          @for (t of techOptions; track t) {
-            <option [value]="t">{{ t }}</option>
-          }
-        </select>
-      </label>
-      <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-        Assigned Pool
-        <select name="pool" [ngModel]="pool()" (ngModelChange)="pool.set($event)" [class]="inputCls">
-          @for (p of poolKeys; track p) {
-            <option [value]="p">{{ poolOptionLabel(p) }}</option>
-          }
-        </select>
-      </label>
-      <button [class]="primaryCls + ' w-full'">
+    <form class="space-y-5" (ngSubmit)="submit()">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+          Machine Asset ID *
+          <input required name="asset" [ngModel]="asset()" (ngModelChange)="asset.set($event)" [class]="inputCls" [placeholder]="'HD-' + nextId()" />
+        </label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+          Hardware Serial No. *
+          <input required name="serial" [ngModel]="serial()" (ngModelChange)="serial.set($event)" [class]="inputCls" placeholder="Enter unique hardware serial" />
+        </label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+          Model *
+          <input required name="model" [ngModel]="model()" (ngModelChange)="model.set($event)" [class]="inputCls" placeholder="Fresenius 4008S" />
+        </label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+          Floor Bay *
+          <input required name="bay" [ngModel]="bay()" (ngModelChange)="bay.set($event)" [class]="inputCls" placeholder="FS5" />
+        </label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700 sm:col-span-2">
+          Assigned Pool *
+          <select name="pool" [ngModel]="pool()" (ngModelChange)="pool.set($event)" [class]="inputCls">
+            @for (p of poolKeys; track p) {
+              <option [value]="p">{{ poolOptionLabel(p) }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <section class="rounded-2xl border border-[#ead8e0] bg-[#fcf9fb] p-4">
+        <h3 class="text-sm font-semibold text-[#6B1D2F]">Assigned Clinical Staff</h3>
+        <p class="mt-0.5 text-xs text-slate-600">Select the prefixed staff assigned to this machine.</p>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            Technician *
+            <select required name="technician" [ngModel]="technician()" (ngModelChange)="technician.set($event)" [class]="inputCls">
+              @for (t of techOptions; track t) {
+                <option [value]="t">{{ t }}</option>
+              }
+            </select>
+          </label>
+          <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            Nurse *
+            <select required name="nurse" [ngModel]="nurse()" (ngModelChange)="nurse.set($event)" [class]="inputCls">
+              @for (n of nurseOptions; track n) {
+                <option [value]="n">{{ n }}</option>
+              }
+            </select>
+          </label>
+          <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            PG (Postgraduate) *
+            <select required name="pgDoctor" [ngModel]="pgDoctor()" (ngModelChange)="pgDoctor.set($event)" [class]="inputCls">
+              @for (pg of pgOptions; track pg) {
+                <option [value]="pg">{{ pg }}</option>
+              }
+            </select>
+          </label>
+          <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            JR (Junior Resident) *
+            <select required name="jrDoctor" [ngModel]="jrDoctor()" (ngModelChange)="jrDoctor.set($event)" [class]="inputCls">
+              @for (jr of jrOptions; track jr) {
+                <option [value]="jr">{{ jr }}</option>
+              }
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <button type="submit" [class]="primaryCls + ' w-full'">
         <app-icon name="plus" />
         Add Machine to Fleet
       </button>
@@ -671,6 +854,9 @@ export class AddMachineComponent {
   readonly inputCls = INPUT_CLS;
   readonly primaryCls = PRIMARY_CLS;
   readonly techOptions = TECHNICIAN_OPTIONS;
+  readonly nurseOptions = NURSE_STAFF_OPTIONS;
+  readonly pgOptions = PG_DOCTOR_OPTIONS;
+  readonly jrOptions = JR_DOCTOR_OPTIONS;
   readonly poolKeys = ['Negative', 'HCV', 'HBV', 'Bridging', 'Screening'];
 
   readonly asset = signal('');
@@ -678,11 +864,14 @@ export class AddMachineComponent {
   readonly model = signal('');
   readonly bay = signal('');
   readonly technician = signal(TECHNICIAN_OPTIONS[0]);
+  readonly nurse = signal(NURSE_STAFF_OPTIONS[0]);
+  readonly pgDoctor = signal(PG_DOCTOR_OPTIONS[0]);
+  readonly jrDoctor = signal(JR_DOCTOR_OPTIONS[0]);
   readonly pool = signal('Negative');
 
   poolOptionLabel(p: string): string {
-    const ids = categoryForPool(p).ids.map(id => String(id).padStart(2, '0')).join(', ');
-    return `${machinePoolName(p)} · ${ids}`;
+    const label = machinePoolName(p);
+    return label === p ? label : `${label} (${p})`;
   }
 
   submit(): void {
@@ -695,6 +884,9 @@ export class AddMachineComponent {
       pool: this.pool(),
       status: 'READY',
       technician: this.technician(),
+      nurse: this.nurse(),
+      pgDoctor: this.pgDoctor(),
+      jrDoctor: this.jrDoctor(),
     });
   }
 }

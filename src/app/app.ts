@@ -50,8 +50,8 @@ import {
   ClinicalSettingsComponent,
   MachineFloorComponent,
   MachineHistoryComponent,
+  MachineStaffDetailsComponent,
   OverviewChartsComponent,
-  TechnicianAssignmentComponent,
   UsersPageComponent,
 } from './components/portals/admin-portal.component';
 import { PatientPagesComponent, PatientPassportComponent } from './components/portals/patient-portal.component';
@@ -86,7 +86,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
     OverviewChartsComponent,
     MachineFloorComponent,
     MachineHistoryComponent,
-    TechnicianAssignmentComponent,
+    MachineStaffDetailsComponent,
     AddMachineComponent,
     UsersPageComponent,
     AuditWorkHistoryComponent,
@@ -509,7 +509,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
         @if (state.modal() && state.modal() !== 'Machine lock reason') {
           <app-dialog
             [title]="state.modal()"
-            [wide]="state.modal() === 'Create New Booking'"
+            [wide]="['Create New Booking', 'Machine Staff Details', 'Add New Machine'].includes(state.modal())"
             (close)="closeModal()"
           >
             @if (state.modal() === 'Create New Booking') {
@@ -622,15 +622,21 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
               </div>
             }
 
+            @if (state.modal() === 'Machine Staff Details') {
+              <app-machine-staff-details
+                [machine]="state.selectedMachine()"
+                [canEdit]="state.role() === 'Admin'"
+                (saveStaff)="onUpdateMachineStaff($event)"
+                (viewLockReason)="state.modal.set('Machine lock reason')"
+              />
+            }
+
             @if (state.modal() === 'Machine history') {
               <app-machine-history [machine]="state.selectedMachine()" />
               @if (state.selectedMachine().status === 'HOLD') {
                 <button type="button" [class]="btnCls + ' mt-4'" (click)="state.modal.set('Machine lock reason')">
                   View Lock Reason
                 </button>
-              }
-              @if (state.role() === 'Admin') {
-                <app-technician-assignment [machine]="state.selectedMachine()" (save)="onReassignTechnician($event)" />
               }
             }
 
@@ -818,15 +824,17 @@ export class App {
     );
   }
 
-  onReassignTechnician(technician: string): void {
+  onUpdateMachineStaff(staff: { technician: string; nurse: string; pgDoctor: string; jrDoctor: string }): void {
     const id = this.state.selectedMachineId();
-    this.state.storedMachines.update(curr => curr.map(m => (m.id === id ? { ...m, technician } : m)));
-    this.state.showToast('Responsible technician reassigned.');
+    this.state.storedMachines.update(curr => curr.map(m => (m.id === id ? { ...m, ...staff } : m)));
+    this.state.addLog('Machine staff updated', `HD-${this.pad(id)} · ${staff.technician} · ${staff.nurse}`);
+    this.state.showToast('Machine staff assignment updated.');
   }
 
-  onAddMachine(machine: { id: number; bay: string; pool: string; status: Status; asset?: string; serial?: string; model?: string; technician?: string }): void {
+  onAddMachine(machine: { id: number; bay: string; pool: string; status: Status; asset?: string; serial?: string; model?: string; technician?: string; nurse?: string; pgDoctor?: string; jrDoctor?: string }): void {
     this.state.storedMachines.update(curr => [...curr, machine]);
     this.state.modal.set('');
+    this.state.addLog('New machine added', `HD-${this.pad(machine.id)} · ${machine.technician || ''}`);
     this.state.showToast('New machine added to the fleet.');
   }
 
