@@ -1,4 +1,4 @@
-export type Role = 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Patient';
+export type Role = 'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Patient';
 export type Status = 'READY' | 'IN-SESSION' | 'HOLD' | 'PENDING VERIFICATION' | 'MAINTENANCE';
 
 export interface Machine {
@@ -107,7 +107,7 @@ export interface PatientReport {
   previousOrderId?: string;
   sessionId?: string;
   id: string;
-  group: 'Doctor' | 'Nurse';
+  group: 'Doctor' | 'Nurse' | 'OPD';
   test: string;
   prescribedBy: string;
   filename: string;
@@ -313,35 +313,42 @@ export interface SOPConfig {
   distinct: boolean;
 }
 
-export const ROLES: Role[] = ['Nurse', 'Doctor', 'Technician', 'Admin', 'Patient'];
-export const roleLabel = (role: string | null | undefined) => (role === 'Nurse' ? 'OPD' : role || '');
+export const ROLES: Role[] = ['OPD', 'Nurse', 'Doctor', 'Technician', 'Admin', 'Patient'];
+export const roleLabel = (role: string | null | undefined) => role || '';
 
 export const NAVIGATION: Record<Role, [string, string][]> = {
   Admin: [
-    ['Overview', 'grid'],
+    ['Dashboard', 'calendar'],
+    ['Analytics', 'grid'],
     ['Machine Floor', 'machine'],
     ['Patients', 'users'],
     ['Users', 'users'],
-    ['Dialysis Schedule', 'calendar'],
     ['Queries', 'log'],
     ['Audit Logs', 'log'],
     ['Settings', 'settings'],
   ],
+  OPD: [
+    ['Dashboard', 'calendar'],
+    ['Patients queue', 'grid'],
+    ['All Patients', 'users'],
+    ['Queries', 'log'],
+  ],
   Nurse: [
-    ['Dashboard', 'grid'],
+    ['Dashboard', 'calendar'],
+    ['Patient queue', 'grid'],
     ['All Patients', 'users'],
     ['Queries', 'log'],
   ],
   Doctor: [
-    ['Dashboard', 'grid'],
+    ['Dashboard', 'calendar'],
+    ['Patients queue', 'grid'],
     ['Cleaning Verification', 'shield'],
-    ['Calendar', 'calendar'],
     ['Patient Profiles', 'users'],
     ['Queries', 'log'],
   ],
   Technician: [
-    ['My Machine', 'machine'],
-    ['Scheduled Dialysis', 'calendar'],
+    ['Dashboard', 'calendar'],
+    ['Dialysis queue', 'machine'],
     ['Cleaning Submission', 'shield'],
     ['Queries', 'log'],
   ],
@@ -511,7 +518,8 @@ export function passportPDF(): void {
 export const INITIAL_USERS: PortalUser[] = [
   { id: 'ADM-001', name: 'Anitha Kumar', email: 'anitha.kumar@example.org', role: 'Admin', department: 'Hospital Administration', shift: 'Morning', status: 'Active', created: '2025-11-01' },
   { id: 'DOC-003', name: 'Dr. Meera Raman', email: 'meera.raman@example.org', role: 'Doctor', department: 'Nephrology', shift: 'Morning', status: 'Active', created: '2025-11-01' },
-  { id: 'NUR-014', name: 'Priya Srinivasan', email: 'priya.s@example.org', role: 'Nurse', department: 'Renal Care Unit', shift: 'Morning', status: 'Active', created: '2025-11-03' },
+  { id: 'OPD-014', name: 'Priya Srinivasan', email: 'priya.s@example.org', role: 'OPD', department: 'Renal Care Unit', shift: 'Morning', status: 'Active', created: '2025-11-03' },
+  { id: 'NUR-014', name: 'Anjali Devi', email: 'anjali.d@example.org', role: 'Nurse', department: 'Renal Care Unit', shift: 'Morning', status: 'Active', created: '2025-11-05' },
   { id: 'TEC-008', name: 'Arun Raj', email: 'arun.raj@example.org', role: 'Technician', department: 'Dialysis Operations', shift: 'Morning', status: 'Active', created: '2025-11-04' },
   { id: 'NUR-019', name: 'Divya Menon', email: 'divya.menon@example.org', role: 'Nurse', department: 'Renal Care Unit', shift: 'Evening', status: 'Inactive', created: '2025-11-08' },
   { id: 'PAT-024', name: 'R. Krishnan', email: 'r.krishnan@example.org', role: 'Patient', department: 'Out-patient', shift: 'Not assigned', status: 'Active', created: '2025-11-10' },
@@ -523,7 +531,8 @@ export const VERIFICATION_SEEDS: Record<number, { tech: string; time: string; cy
 };
 
 export const ROLE_NOTICES: Record<Role, string[]> = {
-  Nurse: ['3 scheduled patients missing mandatory HCV/Potassium reports', 'Draft saved for Nandhini Rao'],
+  OPD: ['3 scheduled patients missing mandatory HCV/Potassium reports', 'Draft saved for Nandhini Rao'],
+  Nurse: ['Patient queue ready for nursing review', 'All patient records synced with latest schedule'],
   Doctor: ['Machine HD-02 submitted for cleaning verification & unlock', 'New HCV RNA test result awaiting clinical eligibility review'],
   Technician: ['HD-04 treatment finished — please begin dual disinfection', 'Slot 2 patient called to Bay FS2'],
   Admin: ['RO Water daily chloramine check verified', 'HD-12 placed on Biomedical Maintenance Lock'],

@@ -1029,9 +1029,9 @@ export class DoctorPatientsComponent {
   template: `
     <section [class]="panelCls + ' p-5'">
       @if (state.role() === 'Admin') {
-        <button type="button" [class]="btnCls + ' mb-4'" (click)="state.go('Overview')">
+        <button type="button" [class]="btnCls + ' mb-4'" (click)="state.go('Analytics')">
           <app-icon name="chevron" className="h-4 w-4" />
-          Back to Overview
+          Back to Analytics
         </button>
       }
       <h2 class="font-semibold">Cleaning verification · {{ state.verificationQueue().length }} machines</h2>
@@ -1039,16 +1039,20 @@ export class DoctorPatientsComponent {
         Review technician evidence and authorize the machine for its next treatment.
       </p>
       @for (m of state.verificationQueue(); track m.id) {
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-4">
-          <div>
+        <div class="grid grid-cols-1 items-center gap-3 border-t border-slate-100 py-4 md:grid-cols-[minmax(0,1fr)_190px_190px]">
+          <div class="min-w-0">
             <h3 class="font-semibold">HD-{{ pad(m.id) }}-6TRV</h3>
             <p class="mt-1 text-sm text-slate-600">Bay {{ m.bay }} · {{ subtitle(m) }}</p>
           </div>
-          <app-badge [status]="m.status" />
-          <button type="button" [class]="btnCls" (click)="state.reviewMachine(m.id)">
-            {{ actionLabel(m) }}
-            <app-icon name="arrow" className="h-4 w-4" />
-          </button>
+          <div class="flex md:justify-start">
+            <app-badge [status]="m.status" />
+          </div>
+          <div class="flex md:justify-end">
+            <button type="button" [class]="btnCls + ' w-full md:w-[180px] justify-between'" (click)="state.reviewMachine(m.id)">
+              {{ actionLabel(m) }}
+              <app-icon name="arrow" className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       }
       @if (!state.verificationQueue().length) {

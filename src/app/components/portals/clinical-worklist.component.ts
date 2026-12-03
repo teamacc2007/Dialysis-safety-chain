@@ -564,7 +564,7 @@ export class OpdActionTableComponent {
 })
 export class ClinicalWorklistComponent {
   readonly state = inject(DialysisStateService);
-  readonly worklistRole = input.required<'Nurse' | 'Doctor'>();
+  readonly worklistRole = input.required<'OPD' | 'Doctor'>();
   readonly directory = input<boolean>(false);
   readonly createBooking = output<void>();
 
@@ -584,7 +584,7 @@ export class ClinicalWorklistComponent {
     'COMPLICATIONS',
   ];
 
-  isNurse = () => this.worklistRole() === 'Nurse';
+  isNurse = () => this.worklistRole() === 'OPD';
   selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
 
   actionRows = computed(() =>
@@ -635,7 +635,7 @@ export class ClinicalWorklistComponent {
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
         [patient]="pat"
-        role="Nurse"
+        [role]="detailRole()"
         [machines]="state.machines()"
         [bookings]="state.bookings()"
         (updateRecord)="state.updateClinical($event)"
@@ -734,8 +734,74 @@ export class NurseAllPatientsComponent {
   });
 
   countByStatus = (status: string) => this.state.clinicalRecords().filter(p => p.status === status).length;
+  detailRole = () => (this.state.role() === 'Nurse' ? 'Nurse' : 'OPD');
 
   toggleFilter(status: string): void {
     this.statusFilter.update(curr => (curr === status ? 'All' : status));
   }
+}
+
+@Component({
+  selector: 'app-nurse-patient-queue',
+  standalone: true,
+  imports: [FormsModule, OpdActionTableComponent, ClinicalPatientDetailComponent],
+  template: `
+    @if (selectedPatient(); as pat) {
+      <app-clinical-patient-detail
+        [patient]="pat"
+        role="Nurse"
+        [machines]="state.machines()"
+        [bookings]="state.bookings()"
+        (updateRecord)="state.updateClinical($event)"
+        (reserve)="state.reserveSlot($event.record, $event.booking)"
+        (back)="selectedId.set('')"
+      />
+    } @else {
+      <div class="space-y-4">
+        <section [class]="panelCls + ' overflow-hidden'">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+            <div class="flex flex-wrap items-center gap-3">
+              <h2 class="font-semibold">Patient action queue</h2>
+              <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
+                {{ visible().length }} patients
+              </span>
+            </div>
+            <input
+              aria-label="Search nurse patient queue"
+              placeholder="Search patient name or ID..."
+              [class]="inputCls + ' md:w-64'"
+              [ngModel]="query()"
+              (ngModelChange)="query.set($event)"
+            />
+          </div>
+
+          <app-opd-action-table [records]="visible()" (openPatient)="selectedId.set($event)" />
+
+          @if (!visible().length) {
+            <p class="p-8 text-center text-sm text-slate-600">No patient records match your search.</p>
+          }
+          <p class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+            Showing all {{ visible().length }} of {{ state.clinicalRecords().length }} patient records
+          </p>
+        </section>
+      </div>
+    }
+  `,
+})
+export class NursePatientQueueComponent {
+  readonly state = inject(DialysisStateService);
+  readonly query = signal('');
+  readonly selectedId = signal('');
+
+  readonly panelCls = PANEL_CLS;
+  readonly inputCls = INPUT_CLS;
+
+  readonly selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
+
+  readonly visible = computed(() => {
+    const q = this.query().toLowerCase();
+    return this.state
+      .clinicalRecords()
+      .filter(p => `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q));
+  });
 }

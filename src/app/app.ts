@@ -24,6 +24,7 @@ import { BadgeComponent } from './components/shared/badge.component';
 import { IconComponent } from './components/shared/icon.component';
 import { NotificationBellComponent } from './components/shared/notification-bell.component';
 import { PhotoProofComponent } from './components/shared/photo-proof.component';
+import { ScheduleDashboardComponent } from './components/shared/schedule-dashboard.component';
 import { LoginComponent } from './components/portals/login.component';
 import { QueriesPortalComponent, CleaningQueryConversationComponent } from './components/portals/queries-portal.component';
 import { ClinicalPatientDetailComponent } from './components/portals/clinical-patient-detail.component';
@@ -31,16 +32,15 @@ import {
   ClinicalIntakeComponent,
   ClinicalWorklistComponent,
   NurseAllPatientsComponent,
+  NursePatientQueueComponent,
 } from './components/portals/clinical-worklist.component';
 import {
   CleaningVerificationViewComponent,
-  DoctorCalendarComponent,
   DoctorPatientsComponent,
   PatientTimelineComponent,
 } from './components/portals/doctor-features.component';
 import {
   MachineAccessRequestsComponent,
-  MachineScheduleComponent,
   TechnicianCleaningComponent,
   TechnicianMyMachineComponent,
 } from './components/portals/technician-portal.component';
@@ -68,6 +68,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
     IconComponent,
     NotificationBellComponent,
     PhotoProofComponent,
+    ScheduleDashboardComponent,
     LoginComponent,
     QueriesPortalComponent,
     CleaningQueryConversationComponent,
@@ -75,14 +76,13 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
     ClinicalIntakeComponent,
     ClinicalWorklistComponent,
     NurseAllPatientsComponent,
-    DoctorCalendarComponent,
+    NursePatientQueueComponent,
     DoctorPatientsComponent,
     PatientTimelineComponent,
     CleaningVerificationViewComponent,
     MachineAccessRequestsComponent,
     TechnicianMyMachineComponent,
     TechnicianCleaningComponent,
-    MachineScheduleComponent,
     OverviewChartsComponent,
     MachineFloorComponent,
     MachineHistoryComponent,
@@ -269,8 +269,13 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
               </div>
             }
 
-            <!-- ADMIN OVERVIEW -->
-            @if (state.view() === 'Overview') {
+            <!-- UNIFIED CALENDAR DASHBOARD (Admin, OPD/Nurse, Doctor, Technician) -->
+            @if (state.role() !== 'Patient' && state.view() === 'Dashboard') {
+              <app-schedule-dashboard [technicianScope]="state.role() === 'Technician'" />
+            }
+
+            <!-- ADMIN ANALYTICS (formerly Overview) -->
+            @if (state.role() === 'Admin' && state.view() === 'Analytics') {
               <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 @for (kpi of overviewKpis(); track kpi[0]) {
                   <section [class]="panelCls + ' p-4'">
@@ -287,7 +292,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
               </div>
 
               <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <h1 class="text-2xl font-semibold tracking-tight">Operations overview</h1>
+                <h1 class="text-2xl font-semibold tracking-tight">Analytics</h1>
                 <button type="button" [class]="btnCls" (click)="state.exportLogs()">
                   <app-icon name="log" className="h-4 w-4" />
                   Export activity
@@ -327,11 +332,14 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
               <app-audit-work-history />
             }
 
-            <!-- NURSE / OPD -->
-            @if (state.role() === 'Nurse' && state.view() === 'Dashboard') {
-              <app-clinical-worklist worklistRole="Nurse" (createBooking)="state.modal.set('Create New Booking')" />
+            <!-- OPD -->
+            @if (state.role() === 'OPD' && state.view() === 'Patients queue') {
+              <app-clinical-worklist worklistRole="OPD" (createBooking)="state.modal.set('Create New Booking')" />
             }
-            @if (state.role() === 'Nurse' && state.view() === 'All Patients') {
+            @if (state.role() === 'Nurse' && state.view() === 'Patient queue') {
+              <app-nurse-patient-queue />
+            }
+            @if ((state.role() === 'OPD' || state.role() === 'Nurse') && state.view() === 'All Patients') {
               <app-nurse-all-patients />
             }
 
@@ -341,17 +349,11 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
             }
 
             <!-- DOCTOR PORTAL -->
-            @if (state.role() === 'Doctor' && state.view() === 'Dashboard') {
+            @if (state.role() === 'Doctor' && state.view() === 'Patients queue') {
               <app-clinical-worklist worklistRole="Doctor" />
             }
             @if (state.view() === 'Pre-HD Lab Review') {
               <app-doctor-patients [labReview]="true" />
-            }
-            @if (state.role() === 'Doctor' && state.view() === 'Calendar') {
-              <app-doctor-calendar />
-            }
-            @if (state.role() === 'Admin' && state.view() === 'Dialysis Schedule') {
-              <app-doctor-calendar [compactHeader]="true" />
             }
             @if (state.role() === 'Doctor' && state.view() === 'Patient Profiles') {
               <app-clinical-worklist worklistRole="Doctor" [directory]="true" />
@@ -361,14 +363,11 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
             }
 
             <!-- TECHNICIAN PORTAL -->
-            @if (state.view() === 'My Machine') {
+            @if (state.role() === 'Technician' && state.view() === 'Dialysis queue') {
               <app-technician-my-machine />
             }
             @if (state.view() === 'Cleaning Submission') {
               <app-technician-cleaning />
-            }
-            @if (state.role() === 'Technician' && state.view() === 'Scheduled Dialysis') {
-              <app-machine-schedule />
             }
 
             <!-- QUERIES -->
@@ -385,7 +384,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
             }
 
             <!-- ADMIN ACCESS REQUESTS & SOP SETTINGS -->
-            @if (state.role() === 'Admin' && ['Overview', 'Machine Floor'].includes(state.view())) {
+            @if (state.role() === 'Admin' && ['Analytics', 'Machine Floor'].includes(state.view())) {
               <app-machine-access-requests [admin]="true" (decide)="onAdminLockDecision($event)" />
             }
             @if (state.view() === 'Settings') {
@@ -720,12 +719,12 @@ export class App {
   readonly showPageHeader = computed(() => {
     const r = this.state.role();
     const v = this.state.view();
-    return v !== 'Overview' && !((r === 'Nurse' || r === 'Doctor') && v === 'Dashboard');
+    return v !== 'Analytics' && !((r === 'OPD' || r === 'Doctor') && v === 'Patients queue');
   });
 
   readonly pageHeading = computed(() => {
     const v = this.state.view();
-    if (v === 'Overview') return 'Operations overview';
+    if (v === 'Analytics') return 'Analytics';
     return this.state.role() === 'Patient' ? this.state.patientNavLabel(v) : v;
   });
 
@@ -742,7 +741,7 @@ export class App {
     ];
   });
 
-  readonly nonPatientRole = computed<'Nurse' | 'Doctor' | 'Technician' | 'Admin'>(() => {
+  readonly nonPatientRole = computed<'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin'>(() => {
     const r = this.state.role();
     return r && r !== 'Patient' ? r : 'Doctor';
   });

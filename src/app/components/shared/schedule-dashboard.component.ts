@@ -1,0 +1,593 @@
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import {
+  BTN_CLS,
+  Booking,
+  CLINICAL_SEEDS,
+  FLEET,
+  INPUT_CLS,
+  MACHINE_GROUP_NAMES,
+  Machine,
+  PANEL_CLS,
+  PATIENTS,
+  PATIENT_PROFILES,
+  TECHNICIAN_CLINICAL_SEEDS,
+  TECHNICIAN_SLOTS,
+  TONES,
+  calendarAvailability,
+  calendarAvailabilityTone,
+  categoryForPool,
+  createSessionId,
+  localDateKey,
+  machinePoolName,
+} from '../../models/dialysis.models';
+import { DialysisStateService } from '../../services/dialysis-state.service';
+import { BadgeComponent } from './badge.component';
+import { MonthYearSelectorsComponent } from './clean-scheduling-calendar.component';
+import { IconComponent } from './icon.component';
+
+interface SessionSlotMeta {
+  code: 'MR' | 'AF' | 'EV';
+  title: string;
+  timeRange: string;
+}
+
+function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
+  return [
+    { day: 6, shifts: ['MR', 'AF'] },
+    { day: 12, shifts: ['MR', 'AF', 'EV'] },
+    { day: 20, shifts: ['MR', 'AF'] },
+    { day: 26, shifts: ['MR', 'AF', 'EV'] },
+  ].flatMap(({ day, shifts }) => {
+    const date = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return machines.flatMap(machine =>
+      shifts.map(shift => ({
+        id: `DEMO-${date}-HD${String(machine.id).padStart(2, '0')}-${shift}`,
+        date,
+        shift,
+        machine: machine.id,
+        patient: PATIENTS[(machine.id + day) % PATIENTS.length],
+        status: 'Confirmed' as const,
+        duration: 4,
+        dialyzer: 'High-flux F6',
+      }))
+    );
+  });
+}
+
+@Component({
+  selector: 'app-schedule-dashboard',
+  standalone: true,
+  imports: [FormsModule, BadgeComponent, MonthYearSelectorsComponent, IconComponent],
+  template: `
+    <div class="space-y-4">
+      @if (!selectedDate()) {
+        <!-- LEVEL 1: MONTHLY BOOKINGS CALENDAR -->
+        <section [class]="panelCls + ' p-4 md:p-5'">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-semibold">
+                {{ technicianScope() ? 'HD-04 Machine Schedule Calendar' : 'Dialysis Bookings Calendar' }}
+              </h2>
+            </div>
+            <span class="rounded-full bg-[#f7edf0] px-3 py-1.5 text-xs font-semibold text-[#6B1D2F]">
+              {{
+                technicianScope()
+                  ? 'Assigned machine · HD-04-6TRV'
+                  : baseMachines().length + ' machines · Month overview'
+              }}
+            </span>
+          </div>
+
+          <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <app-month-year-selectors [value]="month()" (valueChange)="onMonthChange($event)" />
+            @if (!technicianScope()) {
+              <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+                Pool filter
+                <select
+                  aria-label="Filter calendar by machine category"
+                  [class]="inputCls + ' w-auto! max-w-full'"
+                  [ngModel]="pool()"
+                  (ngModelChange)="pool.set($event)"
+                >
+                  <option value="All categories">All categories</option>
+                  @for (name of groupNames; track name) {
+                    <option [value]="name">{{ name }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+
+          <div class="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600">
+            <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>All / &gt;50% slots available</span>
+            <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>Partially booked (≤50% free)</span>
+            <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-red-500"></span>Fully booked</span>
+          </div>
+
+          <div class="grid grid-cols-7 gap-1.5 md:gap-2">
+            @for (d of weekdays; track d) {
+              <span class="py-1.5 text-center text-xs font-semibold text-slate-600">{{ d }}</span>
+            }
+            @for (b of blanks(); track b) {
+              <div></div>
+            }
+            @for (cell of dayCells(); track cell.key) {
+              <button
+                type="button"
+                [attr.aria-label]="cell.key + ', ' + cell.bookedCount + ' bookings, ' + cell.availability.available + ' of ' + cell.availability.total + ' slots available'"
+                (click)="openDate(cell.key)"
+                [class]="
+                  'flex min-h-16 min-w-0 flex-col items-start justify-between rounded-xl border p-2 text-left transition hover:ring-2 hover:ring-[#6B1D2F]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] md:min-h-20 md:p-2.5 cursor-pointer ' +
+                  cell.tone +
+                  (cell.isToday ? ' ring-2 ring-[#6B1D2F] ring-offset-1' : '')
+                "
+              >
+                <div class="flex w-full items-center justify-between gap-1">
+                  <span class="text-sm font-bold">{{ cell.day }}</span>
+                  @if (cell.isToday) {
+                    <span class="hidden rounded bg-[#6B1D2F] px-1.5 py-0.5 text-[10px] font-semibold text-white sm:inline">Today</span>
+                  }
+                </div>
+                <span class="mt-1 block w-full truncate text-[11px] font-medium">
+                  @if (cell.bookedCount > 0) {
+                    {{ cell.bookedCount }} {{ cell.bookedCount === 1 ? 'booking' : 'bookings' }}
+                  } @else {
+                    All free
+                  }
+                </span>
+              </button>
+            }
+          </div>
+        </section>
+      } @else if (!selectedMachineId()) {
+        <!-- LEVEL 2: MACHINE GRID FOR SELECTED DATE -->
+        <section [class]="panelCls + ' overflow-hidden'">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 md:p-5">
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" [class]="btnCls" (click)="backToCalendar()">
+                <app-icon name="chevron" className="h-4 w-4" />
+                Back to Calendar
+              </button>
+              <div>
+                <h2 class="text-lg font-semibold">{{ formattedSelectedDate() }}</h2>
+                <p class="mt-0.5 text-sm text-slate-600">
+                  {{
+                    technicianScope()
+                      ? 'Assigned machine HD-04 · Click machine to inspect scheduled sessions'
+                      : dayTotalBookings() + ' booked ' + (dayTotalBookings() === 1 ? 'session' : 'sessions') + ' across ' + visibleDateMachines().length + ' machines · Click a machine to view patients by session'
+                  }}
+                </p>
+              </div>
+            </div>
+            <span class="rounded-full bg-[#f7edf0] px-3 py-1.5 text-xs font-semibold text-[#6B1D2F]">
+              {{ dayTotalBookings() }} scheduled today
+            </span>
+          </div>
+
+          @if (!technicianScope()) {
+            <div
+              role="tablist"
+              aria-label="Filter machines by pool"
+              class="flex min-w-0 flex-nowrap gap-2 overflow-x-auto border-b border-slate-100 p-4 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-3.5"
+            >
+              @for (tab of poolTabs; track tab) {
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="pool() === tab"
+                  (click)="pool.set(tab)"
+                  [class]="btnCls + (pool() === tab ? ' border-[#6B1D2F]! bg-[#f7edf0]! text-[#6B1D2F]' : '')"
+                >
+                  {{ tab === 'All categories' ? 'All Machines (' + baseMachines().length + ')' : tab + ' (' + countMachinesInGroup(tab) + ')' }}
+                </button>
+              }
+            </div>
+          }
+
+          <div class="grid gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:p-5">
+            @for (m of visibleDateMachines(); track m.id) {
+              @let mBookings = bookingsForMachineOnSelectedDate(m.id);
+              <button
+                type="button"
+                (click)="openMachine(m.id)"
+                class="group min-w-0 rounded-2xl border border-[#e7e1e6] bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#6B1D2F]/60 hover:shadow-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer"
+              >
+                <div class="mb-3 flex items-center justify-between gap-2">
+                  <span [class]="'rounded-lg border p-2 ' + statusTone(m.status)">
+                    <app-icon name="machine" />
+                  </span>
+                  <span class="rounded-md bg-[#f7edf0] px-2 py-1 text-xs font-semibold text-[#6B1D2F]">
+                    {{ poolDisplayName(m.pool) }}
+                  </span>
+                </div>
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 class="font-semibold text-slate-900 group-hover:text-[#6B1D2F]">HD-{{ pad(m.id) }}-6TRV</h3>
+                    <p class="mt-0.5 text-sm text-slate-600">Bay {{ m.bay }} · {{ poolShort(m.pool) }}</p>
+                  </div>
+                  <span
+                    [class]="
+                      'rounded-full border px-2.5 py-1 text-xs font-semibold ' +
+                      (mBookings.length === 3 ? tones.HOLD : mBookings.length > 0 ? tones['PENDING VERIFICATION'] : tones.READY)
+                    "
+                  >
+                    {{ mBookings.length }}/3 booked
+                  </span>
+                </div>
+
+                <div class="mt-3">
+                  <app-badge [status]="m.status" />
+                </div>
+
+                <!-- 3 Shift pills preview -->
+                <div class="mt-4 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-3">
+                  @for (sh of shifts; track sh.code) {
+                    @let hasShift = hasShiftBooking(mBookings, sh.code);
+                    <span
+                      [class]="
+                        'rounded-md px-2 py-1 text-center text-[11px] font-semibold ' +
+                        (hasShift ? 'bg-[#f7edf0] text-[#6B1D2F] border border-[#e3c3ce]' : 'bg-emerald-50 text-emerald-800 border border-emerald-200')
+                      "
+                    >
+                      {{ sh.code }} · {{ hasShift ? 'Booked' : 'Free' }}
+                    </span>
+                  }
+                </div>
+
+                <p class="mt-3 flex items-center justify-between text-xs font-semibold text-[#6B1D2F]">
+                  <span>View session bookings</span>
+                  <app-icon name="arrow" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </p>
+              </button>
+            }
+          </div>
+        </section>
+      } @else {
+        <!-- LEVEL 3: DAY BOOKINGS BY SESSION FOR SELECTED MACHINE -->
+        @if (selectedMachine(); as m) {
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap gap-2">
+                <button type="button" [class]="btnCls" (click)="backToMachines()">
+                  <app-icon name="chevron" className="h-4 w-4" />
+                  Back to Machines
+                </button>
+                <button type="button" [class]="btnCls" (click)="backToCalendar()">
+                  <app-icon name="calendar" className="h-4 w-4" />
+                  Calendar
+                </button>
+              </div>
+              <span class="text-xs font-medium text-slate-600">{{ formattedSelectedDate() }}</span>
+            </div>
+
+            <section [class]="panelCls + ' flex flex-wrap items-center justify-between gap-4 p-4 md:p-5'">
+              <div class="flex items-center gap-3.5">
+                <span class="rounded-xl bg-[#f7edf0] p-3 text-[#6B1D2F]">
+                  <app-icon name="machine" className="h-7 w-7" />
+                </span>
+                <div>
+                  <h2 class="text-xl font-semibold">HD-{{ pad(m.id) }}-6TRV · Bay {{ m.bay }}</h2>
+                  <p class="mt-1 text-sm text-slate-600">
+                    {{ poolDisplayName(m.pool) }} ({{ poolShort(m.pool) }}) ·
+                    {{ m.technician || (m.id === 4 ? 'Tech Ramesh' : 'Assigned team') }}
+                  </p>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-3">
+                <app-badge [status]="m.status" />
+                <span class="rounded-full bg-[#f7edf0] px-3 py-1.5 text-xs font-semibold text-[#6B1D2F]">
+                  {{ bookingsForMachineOnSelectedDate(m.id).length }} / 3 sessions booked
+                </span>
+              </div>
+            </section>
+
+            <section class="grid gap-4 md:grid-cols-3">
+              @for (sh of shifts; track sh.code) {
+                @let sessionBookings = shiftBookingsForSelectedMachine(sh.code);
+                <article [class]="panelCls + ' flex h-full flex-col overflow-hidden'">
+                  <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3.5">
+                    <div class="min-w-0">
+                      <h3 class="text-base font-semibold text-slate-900">{{ sh.title }}</h3>
+                      <p class="mt-0.5 text-xs font-medium text-slate-600">{{ sh.timeRange }} · Code {{ sh.code }}</p>
+                    </div>
+                    <span
+                      [class]="
+                        'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ' +
+                        (sessionBookings.length ? tones['IN-SESSION'] : tones.READY)
+                      "
+                    >
+                      {{ sessionBookings.length ? 'Scheduled (' + sessionBookings.length + ')' : 'Available' }}
+                    </span>
+                  </header>
+
+                  <div class="flex flex-1 flex-col p-4">
+                    @if (sessionBookings.length) {
+                      <div class="space-y-3">
+                        @for (b of sessionBookings; track b.id) {
+                          @let details = patientDetailsForBooking(b, m);
+                          <div class="rounded-xl border border-slate-200 bg-white p-3.5">
+                            <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                              <div class="min-w-0">
+                                @if (state.role() !== 'Patient') {
+                                  <button
+                                    type="button"
+                                    class="text-left text-base font-semibold text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer"
+                                    (click)="openPatientProfile(details.uhidOrKey)"
+                                  >
+                                    {{ b.patient }}
+                                  </button>
+                                } @else {
+                                  <span class="text-base font-semibold text-slate-900">{{ b.patient }}</span>
+                                }
+                                <p class="mt-1 break-all font-mono text-xs text-slate-600">Session ID · {{ b.id }}</p>
+                              </div>
+                              <span class="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">
+                                {{ b.status || 'Confirmed' }}
+                              </span>
+                            </div>
+
+                            <dl class="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
+                              <div>
+                                <dt class="text-xs text-slate-600">Patient UHID</dt>
+                                <dd class="mt-0.5 font-mono text-sm font-medium">{{ details.uhid }}</dd>
+                              </div>
+                              <div>
+                                <dt class="text-xs text-slate-600">Eligible Pool</dt>
+                                <dd class="mt-0.5 text-sm font-medium">{{ details.poolLabel }}</dd>
+                              </div>
+                              <div>
+                                <dt class="text-xs text-slate-600">Vascular Access</dt>
+                                <dd class="mt-0.5 text-sm font-medium">{{ details.access }}</dd>
+                              </div>
+                              <div>
+                                <dt class="text-xs text-slate-600">Diagnosis</dt>
+                                <dd class="mt-0.5 text-sm font-medium">{{ details.diagnosis }}</dd>
+                              </div>
+                              <div>
+                                <dt class="text-xs text-slate-600">Duration / Dialyzer</dt>
+                                <dd class="mt-0.5 text-sm font-medium">{{ details.prescription }}</dd>
+                              </div>
+                              <div>
+                                <dt class="text-xs text-slate-600">Attending Doctor</dt>
+                                <dd class="mt-0.5 text-sm font-medium">{{ details.doctor }}</dd>
+                              </div>
+                            </dl>
+                          </div>
+                        }
+                      </div>
+                    } @else {
+                      <div class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-emerald-200 bg-emerald-50/40 p-6 text-center text-sm text-emerald-900">
+                        <p class="font-medium">Available</p>
+                        <p class="mt-1 text-xs text-emerald-800">No patient scheduled for the {{ sh.title.toLowerCase() }}.</p>
+                      </div>
+                    }
+                  </div>
+                </article>
+              }
+            </section>
+          </div>
+        }
+      }
+    </div>
+  `,
+})
+export class ScheduleDashboardComponent {
+  readonly state = inject(DialysisStateService);
+  readonly technicianScope = input(false);
+
+  readonly btnCls = BTN_CLS;
+  readonly inputCls = INPUT_CLS;
+  readonly panelCls = PANEL_CLS;
+  readonly tones = TONES;
+  readonly groupNames = MACHINE_GROUP_NAMES;
+  readonly poolTabs: readonly string[] = ['All categories', ...MACHINE_GROUP_NAMES];
+  readonly weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  readonly shifts: SessionSlotMeta[] = [
+    { code: 'MR', title: 'Morning Session', timeRange: '08:00 AM – 12:00 PM' },
+    { code: 'AF', title: 'Afternoon Session', timeRange: '01:00 PM – 05:00 PM' },
+    { code: 'EV', title: 'Evening Session', timeRange: '06:00 PM – 10:00 PM' },
+  ];
+
+  readonly todayKey = localDateKey(new Date());
+  readonly month = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  readonly pool = signal('All categories');
+  readonly selectedDate = signal('');
+  readonly selectedMachineId = signal<number | null>(null);
+
+  /** Machines belonging to this portal scope (only HD-04 for Technician, full fleet otherwise). */
+  readonly baseMachines = computed<Machine[]>(() => {
+    const all = this.state.machines();
+    return this.technicianScope() ? all.filter(m => m.id === 4) : all;
+  });
+
+  readonly scopedMachines = computed<Machine[]>(() => {
+    const base = this.baseMachines();
+    if (this.technicianScope() || this.pool() === 'All categories') return base;
+    return base.filter(m => machinePoolName(m.pool) === this.pool());
+  });
+
+  readonly sessions = computed<Booking[]>(() => {
+    const m = this.month();
+    const allMachines = this.state.machines();
+    const bookings = this.state.bookings();
+
+    // Sample clinical bookings across dates in the viewed month
+    const monthlySamples: Booking[] = [
+      { day: 5, shift: 'MR', machine: 4, patient: PATIENTS[0] },
+      { day: 9, shift: 'AF', machine: 1, patient: PATIENTS[1] },
+      { day: 13, shift: 'MR', machine: 16, patient: PATIENTS[2] },
+      { day: 18, shift: 'EV', machine: 7, patient: PATIENTS[0] },
+      { day: 24, shift: 'MR', machine: 19, patient: PATIENTS[3] },
+      { day: 28, shift: 'MR', machine: 4, patient: PATIENTS[0] },
+      { day: 28, shift: 'AF', machine: 1, patient: PATIENTS[1] },
+      { day: 28, shift: 'EV', machine: 16, patient: PATIENTS[2] },
+    ].map((s, idx) => {
+      const date = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(s.day).padStart(2, '0')}`;
+      const machine = allMachines.find(item => item.id === s.machine) || FLEET[s.machine - 1];
+      const profile = PATIENT_PROFILES.find(p => p.name === s.patient);
+      return {
+        id: createSessionId(profile?.uhid || s.patient, machine, date, s.shift, idx + 1),
+        date,
+        shift: s.shift,
+        machine: s.machine,
+        patient: s.patient,
+        status: 'Confirmed',
+        duration: 4,
+        dialyzer: 'High-flux F6',
+      };
+    });
+
+    // Today's sequential HD-04 slots for Technician & Clinical visibility
+    const todaySlots: Booking[] = TECHNICIAN_SLOTS.map((slot, idx) => {
+      const shift = idx === 0 ? 'MR' : idx === 1 ? 'AF' : 'EV';
+      const machine = allMachines.find(item => item.id === 4) || FLEET[3];
+      const rec = this.state.clinicalRecords().find(r => r.id === slot.uhid) || TECHNICIAN_CLINICAL_SEEDS[idx];
+      return {
+        id: rec?.sessionId || createSessionId(slot.uhid, machine, this.todayKey, shift, idx + 1),
+        date: this.todayKey,
+        shift,
+        machine: 4,
+        patient: slot.patient,
+        status: (rec?.status === 'Completed' ? 'Completed' : 'Confirmed') as Booking['status'],
+        duration: 4,
+        dialyzer: 'High-flux F6',
+      };
+    });
+
+    const demoBookings = demoBookingsForMonth(m, allMachines);
+    const merged: Booking[] = [...bookings];
+    for (const candidate of [...todaySlots, ...monthlySamples, ...demoBookings]) {
+      const clash = merged.some(
+        b => b.date === candidate.date && b.machine === candidate.machine && b.shift === candidate.shift
+      );
+      if (!clash) merged.push(candidate);
+    }
+    return merged;
+  });
+
+  readonly blanks = computed(() => Array.from({ length: (this.month().getDay() + 6) % 7 }, (_, i) => i));
+
+  readonly dayCells = computed(() => {
+    const m = this.month();
+    const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    const scoped = this.scopedMachines();
+    const scopedIds = new Set(scoped.map(item => item.id));
+    const sess = this.sessions();
+    return Array.from({ length: days }, (_, i) => {
+      const key = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+      const availability = calendarAvailability(scoped, sess, key);
+      const bookedCount = sess.filter(b => b.date === key && scopedIds.has(b.machine)).length;
+      return {
+        day: i + 1,
+        key,
+        bookedCount,
+        isToday: key === this.todayKey,
+        availability,
+        tone: calendarAvailabilityTone(availability),
+      };
+    });
+  });
+
+  readonly visibleDateMachines = computed(() => this.scopedMachines());
+
+  readonly dayTotalBookings = computed(() => {
+    const date = this.selectedDate();
+    if (!date) return 0;
+    const ids = new Set(this.visibleDateMachines().map(m => m.id));
+    return this.sessions().filter(b => b.date === date && ids.has(b.machine)).length;
+  });
+
+  readonly selectedMachine = computed(() =>
+    this.baseMachines().find(m => m.id === this.selectedMachineId()) || null
+  );
+
+  readonly formattedSelectedDate = computed(() => {
+    const d = this.selectedDate();
+    if (!d) return '';
+    return new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  });
+
+  onMonthChange(next: Date): void {
+    this.month.set(next);
+  }
+
+  openDate(key: string): void {
+    this.selectedDate.set(key);
+    this.selectedMachineId.set(null);
+  }
+
+  backToCalendar(): void {
+    this.selectedMachineId.set(null);
+    this.selectedDate.set('');
+  }
+
+  openMachine(machineId: number): void {
+    this.selectedMachineId.set(machineId);
+  }
+
+  backToMachines(): void {
+    this.selectedMachineId.set(null);
+  }
+
+  countMachinesInGroup(group: string): number {
+    return this.baseMachines().filter(m => machinePoolName(m.pool) === group).length;
+  }
+
+  bookingsForMachineOnSelectedDate(machineId: number): Booking[] {
+    const date = this.selectedDate();
+    return this.sessions().filter(b => b.date === date && b.machine === machineId);
+  }
+
+  hasShiftBooking(list: Booking[], shiftCode: string): boolean {
+    return list.some(b => b.shift === shiftCode);
+  }
+
+  shiftBookingsForSelectedMachine(shiftCode: string): Booking[] {
+    const id = this.selectedMachineId();
+    if (!id) return [];
+    return this.bookingsForMachineOnSelectedDate(id).filter(b => b.shift === shiftCode);
+  }
+
+  pad(n: number): string {
+    return String(n).padStart(2, '0');
+  }
+
+  poolDisplayName(pool: string): string {
+    return machinePoolName(pool);
+  }
+
+  poolShort(pool: string): string {
+    return categoryForPool(pool).short;
+  }
+
+  statusTone(status: Machine['status']): string {
+    return TONES[status];
+  }
+
+  patientDetailsForBooking(b: Booking, machine: Machine) {
+    const clinical = this.state.clinicalRecords().find(r => r.name === b.patient || r.sessionId === b.id);
+    const profile = PATIENT_PROFILES.find(p => p.name === b.patient);
+    const techSeed = TECHNICIAN_CLINICAL_SEEDS.find(s => s.name === b.patient);
+    const seed = CLINICAL_SEEDS.find(s => s.name === b.patient);
+    const uhid = clinical?.uhid || clinical?.id || profile?.uhid || techSeed?.id || seed?.id || 'Not recorded';
+    return {
+      uhid,
+      uhidOrKey: profile?.uhid || clinical?.id || b.patient,
+      poolLabel: machinePoolName(clinical?.pool || profile?.pool || machine.pool),
+      access: clinical?.access || profile?.access || 'Review patient record',
+      diagnosis: clinical?.diagnosis || profile?.diagnosis || seed?.diagnosis || 'Maintenance hemodialysis',
+      prescription: `${b.duration || 4} hours · ${b.dialyzer || 'High-flux F6'}`,
+      doctor: clinical?.doctor || 'Dr. Meera Raman',
+    };
+  }
+
+  openPatientProfile(key: string): void {
+    this.state.openClinicalPatientByKey(key);
+  }
+}

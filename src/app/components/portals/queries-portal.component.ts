@@ -503,7 +503,7 @@ export class CleaningQueryConversationComponent {
                   [ngModel]="recipientId()"
                   (ngModelChange)="recipientId.set($event)"
                 >
-                  <option value="">Select {{ recipientRole() === 'Nurse' ? 'OPD' : recipientRole().toLowerCase() }}</option>
+                  <option value="">Select {{ recipientRole() === 'OPD' ? 'OPD' : recipientRole().toLowerCase() }}</option>
                   @for (person of contacts(); track person.id) {
                     <option [value]="person.id">{{ person.name }}</option>
                   }

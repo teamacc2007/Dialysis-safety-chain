@@ -340,10 +340,9 @@ export class LoginComponent {
   submit(event: Event): void {
     event.preventDefault();
     const id = this.loginId().trim();
-    const staff: Role | undefined =
-      id.toLowerCase() === 'opd'
-        ? 'Nurse'
-        : ROLES.find(r => r !== 'Patient' && r.toLowerCase() === id.toLowerCase());
+    const staff: Role | undefined = ROLES.find(
+      r => r !== 'Patient' && r.toLowerCase() === id.toLowerCase()
+    );
     if (!id) {
       this.loginError.set('Enter a staff role or patient UHID.');
       return;

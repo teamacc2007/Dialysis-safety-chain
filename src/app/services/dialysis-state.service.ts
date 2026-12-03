@@ -67,7 +67,7 @@ function saveLocal(key: string, val: unknown): boolean {
 @Injectable({ providedIn: 'root' })
 export class DialysisStateService {
   readonly role = signal<Role | null>(null);
-  readonly view = signal<string>('Overview');
+  readonly view = signal<string>('Dashboard');
   readonly collapsed = signal(false);
   readonly drawer = signal(false);
   readonly modal = signal('');

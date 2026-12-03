@@ -846,7 +846,7 @@ export class UsersPageComponent {
     return [
       ['Total users', u.length],
       ['Active', u.filter(x => x.status === 'Active').length],
-      ['Clinical staff', u.filter(x => ['Nurse', 'Doctor', 'Technician'].includes(x.role)).length],
+      ['Clinical staff', u.filter(x => ['OPD', 'Nurse', 'Doctor', 'Technician'].includes(x.role)).length],
       ['Administrators', u.filter(x => x.role === 'Admin').length],
     ];
   });

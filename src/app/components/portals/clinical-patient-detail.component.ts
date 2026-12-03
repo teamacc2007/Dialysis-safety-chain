@@ -507,7 +507,7 @@ import { IconComponent } from '../shared/icon.component';
                       <td class="px-2 py-3">
                         @if (patient().uploads[test]?.orderId) {
                           <span>{{ patient().uploads[test].orderId }}</span>
-                        } @else if (role() === 'Nurse') {
+                        } @else if (role() === 'OPD') {
                           <input
                             [attr.aria-label]="test + ' Order ID'"
                             inputmode="numeric"
@@ -677,7 +677,7 @@ import { IconComponent } from '../shared/icon.component';
             @if (patient().sessionId) {
               <p class="mt-2 font-mono text-xs">Session ID · {{ patient().sessionId }}</p>
             }
-            @if (role() === 'Nurse' && patient().status === 'Pending Schedule') {
+            @if (role() === 'OPD' && patient().status === 'Pending Schedule') {
               <button type="button" [class]="primaryCls + ' mt-4'" (click)="scheduling.set(true)">
                 <app-icon name="calendar" />Schedule Dialysis Slot
               </button>
@@ -910,7 +910,7 @@ import { IconComponent } from '../shared/icon.component';
 })
 export class ClinicalPatientDetailComponent implements OnInit {
   readonly patient = input.required<ClinicalRecord>();
-  readonly role = input.required<'Nurse' | 'Doctor' | 'Technician' | 'Admin'>();
+  readonly role = input.required<'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin'>();
   readonly machines = input.required<Machine[]>();
   readonly bookings = input.required<Booking[]>();
 
@@ -976,12 +976,12 @@ export class ClinicalPatientDetailComponent implements OnInit {
   ];
 
   isDoctor = () => this.role() === 'Doctor';
-  isReadOnly = () => this.role() === 'Technician' || this.role() === 'Admin';
+  isReadOnly = () => this.role() === 'Technician' || this.role() === 'Admin' || this.role() === 'Nurse';
   inpatient = () => isInpatientRecord(this.patient());
   isDemographicsValid = () => validDemographics(this.patient());
   isVitalsValid = () => validVitals(this.patient().vitals);
   canPrescribe = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && this.patient().status === 'New Consultation';
-  canUpload = () => this.role() === 'Nurse' && this.patient().pathway !== 'Emergency' && this.patient().status === 'Awaiting Reports';
+  canUpload = () => this.role() === 'OPD' && this.patient().pathway !== 'Emergency' && this.patient().status === 'Awaiting Reports';
   canClear = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && ['Awaiting Reports', 'Reports Uploaded'].includes(this.patient().status);
 
   prescribed = () => prescribedClinical(this.patient());
