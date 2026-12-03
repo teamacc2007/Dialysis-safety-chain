@@ -6,6 +6,7 @@ import {
   CLINICAL_POOLS,
   CLINICAL_SEEDS,
   ClinicalRecord,
+  DoctorFormData,
   GREEN_CLS,
   INPUT_CLS,
   INVESTIGATION_TESTS,
@@ -13,6 +14,7 @@ import {
   NurseFormData,
   PANEL_CLS,
   PRIMARY_CLS,
+  TechnicianFormData,
   Booking as BookingType,
   isInpatientRecord,
   machinePoolName,
@@ -32,7 +34,9 @@ import { ClinicalStatusComponent } from '../shared/badge.component';
 import { ClinicalSchedulingModalComponent } from '../shared/clean-scheduling-calendar.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
+import { DoctorPatientFormComponent } from './doctor-patient-form.component';
 import { NursePatientFormComponent } from './nurse-patient-form.component';
+import { TechnicianPatientFormComponent } from './technician-patient-form.component';
 
 @Component({
   selector: 'app-clinical-patient-detail',
@@ -43,7 +47,9 @@ import { NursePatientFormComponent } from './nurse-patient-form.component';
     ClinicalStatusComponent,
     DialogComponent,
     ClinicalSchedulingModalComponent,
+    DoctorPatientFormComponent,
     NursePatientFormComponent,
+    TechnicianPatientFormComponent,
     SafeUrlPipe,
   ],
   template: `
@@ -135,7 +141,7 @@ import { NursePatientFormComponent } from './nurse-patient-form.component';
       <!-- Compact Horizontal Section Tabs -->
       <div role="tablist" aria-label="Patient clinical sections" class="flex flex-nowrap gap-2 overflow-x-auto pb-1">
         @for (label of tabs; track label; let i = $index) {
-          @if (!(patient().pathway === 'Emergency' && i === 2) && (i !== 5 || isNurse())) {
+          @if (!(patient().pathway === 'Emergency' && i === 2) && (i !== 5 || isNurse() || isDoctor() || isTechnician())) {
             <button
               type="button"
               role="tab"
@@ -848,6 +854,26 @@ import { NursePatientFormComponent } from './nurse-patient-form.component';
         />
       }
 
+      <!-- Tab 5: Doctor Form -->
+      @if (tab() === 5 && isDoctor()) {
+        <app-doctor-patient-form
+          [patient]="patient()"
+          [machines]="machines()"
+          [bookings]="bookings()"
+          (saveForm)="saveDoctorForm($event)"
+        />
+      }
+
+      <!-- Tab 5: Technician Form -->
+      @if (tab() === 5 && isTechnician()) {
+        <app-technician-patient-form
+          [patient]="patient()"
+          [machines]="machines()"
+          [bookings]="bookings()"
+          (saveForm)="saveTechnicianForm($event)"
+        />
+      }
+
       <!-- Scheduling Dialog -->
       @if (scheduling()) {
         <app-clinical-scheduling-modal
@@ -1037,6 +1063,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
 
   isDoctor = () => this.role() === 'Doctor';
   isNurse = () => this.role() === 'Nurse';
+  isTechnician = () => this.role() === 'Technician';
   isReadOnly = () => this.role() === 'Technician' || this.role() === 'Admin';
   inpatient = () => isInpatientRecord(this.patient());
   isDemographicsValid = () => validDemographics(this.patient());
@@ -1272,6 +1299,21 @@ export class ClinicalPatientDetailComponent implements OnInit {
     this.save(
       { nurseForm },
       nurseForm.status === 'submitted' ? 'Nursing clinical form submitted.' : 'Nursing clinical form saved.'
+    );
+  }
+
+  saveDoctorForm(doctorForm: DoctorFormData): void {
+    this.save(
+      { doctorForm },
+      doctorForm.status === 'submitted' ? 'Doctor clinical form submitted.' : 'Doctor clinical form saved.'
+    );
+  }
+
+  saveTechnicianForm(technicianForm: TechnicianFormData): void {
+    if (!this.isTechnician()) return;
+    this.updateRecord.emit({ ...this.patient(), technicianForm });
+    this.message.set(
+      technicianForm.status === 'submitted' ? 'Technician clinical form submitted.' : 'Technician clinical form saved.'
     );
   }
 

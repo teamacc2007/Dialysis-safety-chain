@@ -7,10 +7,14 @@ import {
   CleaningQueryAction,
   CleaningQueryPhoto,
   ClinicalRecord,
+  DoctorFormData,
+  DoctorHcvChronologyRow,
+  DoctorHisLisSnapshot,
   Evidence,
   FLEET,
   INITIAL_LOGS,
   INITIAL_USERS,
+  INPATIENT_ADMISSIONS,
   IntakeSubmission,
   Log,
   Machine,
@@ -26,6 +30,9 @@ import {
   Role,
   StaffQuery,
   Status,
+  TechnicianAutoFetchSnapshot,
+  TechnicianFormData,
+  TechnicianTurnoverSnapshot,
   TECHNICIAN_CLINICAL_SEEDS,
   TECHNICIAN_SLOTS,
   VERIFICATION_SEEDS,
@@ -35,12 +42,15 @@ import {
   defaultMachineStaff,
   machineCleaner,
   machinePoolName,
+  machinePoolText,
   machineStatusLabel,
   machineStatusText,
   NAVIGATION,
   nextSessionSequence,
   normalizeClinicalRecords,
+  pendingClinical,
   releaseAdminMachineLock,
+  requiredClinicalReports,
   roleLabel,
   saveFile,
   validOrderId,
@@ -365,12 +375,516 @@ export class DialysisStateService {
   }
 
   updateClinical(record: ClinicalRecord): void {
-    this.clinicalRecords.update(curr =>
-      curr.some(p => p.id === record.id) ? curr.map(p => (p.id === record.id ? record : p)) : [...curr, record]
-    );
+    this.clinicalRecords.update(curr => {
+      const existing = curr.find(p => p.id === record.id);
+      let safeRecord = record;
+      if (existing?.doctorForm?.status === 'submitted') {
+        safeRecord = { ...safeRecord, doctorForm: existing.doctorForm };
+      }
+      if (existing?.technicianForm?.status === 'submitted') {
+        safeRecord = { ...safeRecord, technicianForm: existing.technicianForm };
+      }
+      return existing
+        ? curr.map(p => (p.id === safeRecord.id ? safeRecord : p))
+        : [...curr, safeRecord];
+    });
     if (record.status === 'Pending Schedule') {
       this.cleared.update(curr => [...new Set([...curr, record.name])]);
     }
+  }
+
+  private toIsoDateInput(raw?: string): string {
+    if (!raw) return '';
+    const trimmed = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+  }
+
+  private sortHcvChronology(rows: DoctorHcvChronologyRow[]): DoctorHcvChronologyRow[] {
+    return [...rows].sort((a, b) => {
+      if (a.specimenDate && b.specimenDate) return a.specimenDate.localeCompare(b.specimenDate);
+      if (a.specimenDate) return -1;
+      if (b.specimenDate) return 1;
+      return 0;
+    });
+  }
+
+  private mergeHcvChronology(
+    existingRows: DoctorHcvChronologyRow[],
+    incomingRows: DoctorHcvChronologyRow[]
+  ): DoctorHcvChronologyRow[] {
+    const merged: DoctorHcvChronologyRow[] = existingRows.map(r => ({ ...r }));
+    const seen = new Set(
+      merged.map(r =>
+        r.id ||
+        `${r.source}|${r.specimenDate}|${r.antiHcvAssayResult}|${r.rnaResultIuMlLod}|${r.labReportId}`.toLowerCase()
+      )
+    );
+    for (const row of incomingRows) {
+      const key = (
+        row.id ||
+        `${row.source}|${row.specimenDate}|${row.antiHcvAssayResult}|${row.rnaResultIuMlLod}|${row.labReportId}`
+      ).toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push({ ...row });
+      }
+    }
+    return this.sortHcvChronology(merged);
+  }
+
+  fetchHisLisByUhid(uhidInput: string, currentPatient?: ClinicalRecord): DoctorHisLisSnapshot {
+    const uhid = uhidInput.trim();
+    if (!uhid) {
+      return { uhid: '', found: false, hisFields: [], sessionFields: [], lisFields: [], hcvRecords: [] };
+    }
+    const q = uhid.toLowerCase();
+    const fromStore = this.clinicalRecords().find(
+      r => (r.uhid || r.id).toLowerCase() === q || r.id.toLowerCase() === q
+    );
+    const matchesCurrent =
+      currentPatient &&
+      ((currentPatient.uhid || currentPatient.id).toLowerCase() === q || currentPatient.id.toLowerCase() === q);
+    const record = fromStore || (matchesCurrent ? currentPatient : undefined);
+    const prof = PATIENT_PROFILES.find(p => p.uhid.toLowerCase() === q);
+    const adm = INPATIENT_ADMISSIONS.find(a => a.uhid.toLowerCase() === q || a.id.toLowerCase() === q);
+
+    if (!record && !prof && !adm) {
+      return { uhid, found: false, hisFields: [], sessionFields: [], lisFields: [], hcvRecords: [] };
+    }
+
+    const resolvedUhid = record?.uhid || prof?.uhid || adm?.uhid || record?.id || uhid;
+    const patientName = record?.name || prof?.name || adm?.name || '';
+    const booking = this.bookings().find(b => b.patient === patientName) || null;
+    const hdMatch = /HD-(\d+)/i.exec(record?.schedule || record?.sessionId || '');
+    const machine = booking
+      ? this.machines().find(m => m.id === booking.machine) || null
+      : hdMatch
+        ? this.machines().find(m => m.id === Number(hdMatch[1])) || null
+        : null;
+    const staff = machine
+      ? {
+          technician: machine.technician || defaultMachineStaff(machine.id).technician,
+          nurse: machine.nurse || defaultMachineStaff(machine.id).nurse,
+          pgDoctor: machine.pgDoctor || defaultMachineStaff(machine.id).pgDoctor,
+          jrDoctor: machine.jrDoctor || defaultMachineStaff(machine.id).jrDoctor,
+        }
+      : null;
+
+    const age = record?.age || prof?.age || adm?.age || 0;
+    const sex = record?.sex || prof?.sex || adm?.sex || '';
+    const blood = record?.blood || prof?.blood || adm?.blood || '';
+    const demoParts = [
+      age > 0 ? `${age} yrs` : '',
+      sex && sex !== 'Not recorded' ? sex : '',
+      blood && blood !== 'Not recorded' ? blood : '',
+    ].filter(Boolean);
+
+    const rawPhone = [record?.phone, prof?.phone].find(v => v && v !== 'Not recorded' && v !== 'Not provided') || '';
+    const rawAddr = record?.address?.trim() || '';
+    const contactStr = [rawPhone, rawAddr].filter(Boolean).join(' · ');
+
+    const isIp = record?.pathway === 'IP' || record?.id.startsWith('IP-') || Boolean(adm);
+    const uhidDisplay = isIp
+      ? `UHID ${resolvedUhid} · IPID ${adm?.id || record?.id}`
+      : `UHID ${resolvedUhid}`;
+
+    const padId = machine ? String(machine.id).padStart(2, '0') : '';
+    const shiftStation = machine
+      ? `${booking?.shift || (record?.schedule ? 'Scheduled' : 'Assigned')} · HD-${padId} (Bay ${machine.bay})`
+      : adm
+        ? `${adm.ward} · ${adm.bed}`
+        : record?.schedule
+          ? machinePoolText(record.schedule)
+          : '';
+
+    const req = record ? requiredClinicalReports(record) : [];
+    const pendingCount = record ? pendingClinical(record) : 0;
+    const pendingNames = record ? req.filter(t => !record.uploads[t]?.data) : [];
+
+    const hcvScreening =
+      record?.screening?.['Anti-HCV'] && record.screening['Anti-HCV'] !== 'Pending'
+        ? record.screening['Anti-HCV']
+        : record?.pool?.includes('HCV')
+          ? 'Positive'
+          : record?.pool
+            ? 'Negative'
+            : prof?.pool === 'HCV'
+              ? 'Reactive'
+              : prof?.pool
+                ? 'Non-reactive'
+                : '';
+    const hbvScreening =
+      record?.screening?.['HBsAg'] && record.screening['HBsAg'] !== 'Pending'
+        ? record.screening['HBsAg']
+        : record?.pool?.includes('HBV')
+          ? 'Positive'
+          : record?.pool
+            ? 'Negative'
+            : prof?.pool === 'HBV'
+              ? 'Positive'
+              : prof?.pool
+                ? 'Negative'
+                : '';
+    const hivScreening =
+      record?.screening?.['HIV'] && record.screening['HIV'] !== 'Pending'
+        ? record.screening['HIV']
+        : record?.pool
+          ? 'Negative'
+          : prof
+            ? 'Non-reactive'
+            : '';
+
+    const hbVal = prof?.hb ? `${prof.hb.toFixed(1)} g/dL` : '';
+    const kVal = prof?.potassium ? `${prof.potassium.toFixed(1)} mEq/L` : '';
+    const labOrderStatus = !record
+      ? ''
+      : req.length === 0
+        ? ''
+        : pendingCount === 0
+          ? `All ${req.length} reports verified`
+          : `${pendingCount} pending (${pendingNames.join(', ')})`;
+
+    const hcvRows: DoctorHcvChronologyRow[] = [];
+
+    if (record?.uploads) {
+      for (const [testName, upload] of Object.entries(record.uploads)) {
+        if (!testName.toLowerCase().includes('hcv')) continue;
+        const specDate = this.toIsoDateInput(record.reportsSubmittedAt || record.requestedAt || record.clearedAt);
+        const reportId = upload.orderId ? `ORD-${upload.orderId}` : upload.name;
+        const isRna = testName.toLowerCase().includes('rna') || testName.toLowerCase().includes('pcr');
+        hcvRows.push({
+          id: `lis-upload-${resolvedUhid}-${testName}-${reportId}`.toLowerCase(),
+          specimenDate: specDate,
+          antiHcvAssayResult: hcvScreening ? `${testName} · ${hcvScreening}` : testName,
+          rnaResultIuMlLod: isRna && hcvScreening ? (hcvScreening === 'Positive' || hcvScreening === 'Reactive' ? 'Detected' : 'Not detected') : '',
+          alt: '',
+          labReportId: reportId,
+          source: 'LIS',
+        });
+      }
+    }
+
+    if (resolvedUhid === '2563-1024') {
+      for (const rep of this.patientReports()) {
+        if (!rep.test.toLowerCase().includes('hcv')) continue;
+        const specDate = this.toIsoDateInput(rep.uploaded);
+        const reportId = rep.orderId ? `ORD-${rep.orderId}` : rep.id;
+        hcvRows.push({
+          id: `lis-report-${resolvedUhid}-${rep.id}`.toLowerCase(),
+          specimenDate: specDate,
+          antiHcvAssayResult: hcvScreening ? `${rep.test} · ${hcvScreening}` : rep.test,
+          rnaResultIuMlLod: '',
+          alt: '',
+          labReportId: reportId,
+          source: 'LIS',
+        });
+      }
+    }
+
+    if (hcvRows.length === 0 && (hcvScreening || prof?.last)) {
+      const specDate = this.toIsoDateInput(record?.clearedAt || prof?.last);
+      const rnaStatus =
+        hcvScreening === 'Positive' || hcvScreening === 'Reactive'
+          ? 'Detected'
+          : hcvScreening === 'Negative' || hcvScreening === 'Non-reactive'
+            ? 'Not detected'
+            : '';
+      if (hcvScreening) {
+        hcvRows.push({
+          id: `lis-screen-${resolvedUhid}-${specDate || 'baseline'}-${hcvScreening}`.toLowerCase(),
+          specimenDate: specDate,
+          antiHcvAssayResult: `Anti-HCV Screening · ${hcvScreening}`,
+          rnaResultIuMlLod: rnaStatus,
+          alt: '',
+          labReportId: record?.sessionId || (specDate ? `LIS-${resolvedUhid}-${specDate}` : ''),
+          source: 'LIS',
+        });
+      }
+    }
+
+    return {
+      uhid: resolvedUhid,
+      found: true,
+      hisFields: [
+        { label: 'Patient Name', value: patientName },
+        { label: 'UHID / IPID', value: uhidDisplay },
+        { label: 'Age / Sex / Blood Group', value: demoParts.join(' · ') },
+        { label: 'Mobile No. / Address', value: contactStr },
+        { label: 'Nephrologist / Consultant', value: record?.doctor || adm?.doctor || '' },
+        { label: 'Care Pathway / Ward', value: adm ? `IP · ${adm.ward} · ${adm.bed}` : record?.pathway || (prof ? 'OPD' : '') },
+      ],
+      sessionFields: [
+        {
+          label: 'Session ID / Date',
+          value: record?.sessionId || (booking ? `${booking.id} (${booking.date})` : record?.schedule ? machinePoolText(record.schedule) : ''),
+        },
+        { label: 'Machine / Shift / Station', value: shiftStation },
+        { label: 'Assigned Team (MO / Nurse / Tech)', value: staff ? `${staff.pgDoctor} · ${staff.nurse} · ${staff.technician}` : '' },
+        { label: 'Primary Diagnosis (HIS)', value: record?.diagnosis || prof?.diagnosis || '' },
+        {
+          label: 'Vascular Access (HIS)',
+          value: record?.access && record.access !== 'Not recorded' ? record.access : prof?.access || '',
+        },
+        { label: 'Isolation Pool', value: record?.pool ? machinePoolName(record.pool) : prof?.pool ? machinePoolName(prof.pool) : '' },
+      ],
+      lisFields: [
+        { label: 'Anti-HCV Status', value: hcvScreening },
+        { label: 'HBsAg Status', value: hbvScreening },
+        { label: 'HIV Screening Status', value: hivScreening },
+        { label: 'Haemoglobin (Hb)', value: hbVal },
+        { label: 'Serum Potassium (K+)', value: kVal },
+        { label: 'Lab Order Status', value: labOrderStatus },
+      ],
+      hcvRecords: this.sortHcvChronology(hcvRows),
+    };
+  }
+
+  saveDoctorForm(
+    patient: ClinicalRecord,
+    nextForm: DoctorFormData
+  ): { ok: boolean; record?: ClinicalRecord; message: string } {
+    if (this.role() !== 'Doctor') {
+      return { ok: false, message: 'Only a Doctor can save or submit the Doctor clinical form.' };
+    }
+    const existing = this.clinicalRecords().find(p => p.id === patient.id);
+    if (existing?.doctorForm?.status === 'submitted') {
+      return { ok: false, message: 'Doctor clinical form is already submitted and permanently locked.' };
+    }
+
+    const now = new Date().toISOString();
+    const doctorId = this.queryIdentity().Doctor || 'DOC-003';
+    const doctorName = this.queryPeople().find(p => p.id === doctorId)?.name || patient.doctor || 'Dr. Meera Raman';
+
+    const existingLisRows = (existing?.doctorForm?.hcvChronology || []).filter(r => r.source === 'LIS');
+    const lisSnapshot = this.fetchHisLisByUhid(nextForm.uhidFetched || patient.uhid || patient.id, patient);
+    const preservedHcv = this.mergeHcvChronology(
+      existingLisRows,
+      this.mergeHcvChronology(lisSnapshot.hcvRecords, nextForm.hcvChronology || [])
+    );
+
+    const isSubmit = nextForm.status === 'submitted';
+    const sanitizedForm: DoctorFormData = {
+      ...nextForm,
+      status: isSubmit ? 'submitted' : 'draft',
+      lastSavedAt: now,
+      submittedAt: isSubmit ? now : undefined,
+      submittedBy: isSubmit ? `${doctorName} (Doctor)` : undefined,
+      hcvChronology: preservedHcv,
+    };
+
+    const updatedRecord: ClinicalRecord = {
+      ...(existing || patient),
+      doctorForm: sanitizedForm,
+    };
+
+    this.clinicalRecords.update(curr =>
+      curr.some(p => p.id === updatedRecord.id)
+        ? curr.map(p => (p.id === updatedRecord.id ? updatedRecord : p))
+        : [...curr, updatedRecord]
+    );
+    this.addLog(
+      isSubmit ? 'Doctor clinical form submitted' : 'Doctor clinical form saved',
+      `${updatedRecord.name} (${updatedRecord.uhid || updatedRecord.id})`
+    );
+    return {
+      ok: true,
+      record: updatedRecord,
+      message: isSubmit ? 'Doctor clinical form submitted and permanently locked.' : 'Doctor clinical form saved.',
+    };
+  }
+
+  fetchTechnicianAutoData(uhidInput: string, currentPatient?: ClinicalRecord): TechnicianAutoFetchSnapshot {
+    const hisLis = this.fetchHisLisByUhid(uhidInput, currentPatient);
+    const emptyTurnover: TechnicianTurnoverSnapshot = {
+      machineAssetStation: '',
+      afterUseCleaningLogId: '',
+      internalDisinfectionCycleLogId: '',
+      releaseStatus: '',
+      holdReason: '',
+      completedSessionId: '',
+      externalDisinfectionTime: '',
+      scheduledDeepCleanDueDate: '',
+      verifierName: '',
+      verifierSign: '',
+      clearanceDateTime: '',
+    };
+
+    if (!hisLis.found) {
+      return {
+        hisLis,
+        hbvCounsellingPerformedDate: '',
+        previousCleaningLogSummary: '',
+        turnover: emptyTurnover,
+      };
+    }
+
+    const q = hisLis.uhid.toLowerCase();
+    const record =
+      this.clinicalRecords().find(r => (r.uhid || r.id).toLowerCase() === q || r.id.toLowerCase() === q) ||
+      (currentPatient && ((currentPatient.uhid || currentPatient.id).toLowerCase() === q || currentPatient.id.toLowerCase() === q)
+        ? currentPatient
+        : undefined);
+    const prof = PATIENT_PROFILES.find(p => p.uhid.toLowerCase() === q);
+
+    // Row 3 AUTOFETCH: HBV immunisation / results counselling (Performed / date) from LIS/HIS
+    const hbvVal = hisLis.lisFields.find(f => f.label === 'HBsAg Status')?.value || '';
+    const hbvDate = this.toIsoDateInput(record?.reportsSubmittedAt || record?.clearedAt || prof?.last);
+    const hbvCounsellingPerformedDate = hbvVal
+      ? `HBsAg: ${hbvVal}${hbvDate ? ` · ${hbvDate}` : ''}`
+      : '';
+
+    const patientName = record?.name || prof?.name || '';
+    const booking = this.bookings().find(b => b.patient === patientName) || null;
+    const hdMatch = /HD-(\d+)/i.exec(record?.schedule || record?.sessionId || '');
+    const hdShortMatch = /\bHD(\d+)\b/i.exec(record?.sessionId || '');
+    const machineId = booking?.machine ?? (hdMatch ? Number(hdMatch[1]) : hdShortMatch ? Number(hdShortMatch[1]) : undefined);
+    const machine = machineId ? this.machines().find(m => m.id === machineId) || null : null;
+
+    if (!machine) {
+      return {
+        hisLis,
+        hbvCounsellingPerformedDate,
+        previousCleaningLogSummary: '',
+        turnover: emptyTurnover,
+      };
+    }
+
+    const ev = this.evidence()[machine.id];
+    const matchedEv = ev && (!ev.sessionId || !record?.sessionId || ev.sessionId === record.sessionId) ? ev : undefined;
+    const seed = VERIFICATION_SEEDS[machine.id];
+
+    const linkedQueries = this.queries().filter(item => item.cleaning?.machineId === machine.id);
+    const unresolvedComplaint = linkedQueries.find(
+      item => item.cleaning && ['Awaiting correction', 'Resubmitted'].includes(item.cleaning.status)
+    );
+    const verifiedQuery = linkedQueries.find(item =>
+      item.messages.some(m => m.cleaningAction === 'Verified & unlocked')
+    );
+    const verifiedMsg = verifiedQuery?.messages.slice().reverse().find(m => m.cleaningAction === 'Verified & unlocked');
+
+    const padId = String(machine.id).padStart(2, '0');
+    const machineAssetStation = `${machine.asset || `HD-${padId}-6TRV`} · Bay ${machine.bay}`;
+    const afterUseCleaningLogId = matchedEv?.run || seed?.run || '';
+    const internalCycle = matchedEv?.cycle || seed?.cycle || '';
+    const internalDisinfectionCycleLogId = [internalCycle, afterUseCleaningLogId].filter(Boolean).join(' · ');
+
+    const isHold =
+      machine.adminLocked ||
+      machine.status === 'HOLD' ||
+      machine.status === 'PENDING VERIFICATION' ||
+      Boolean(unresolvedComplaint);
+    const releaseStatus: 'Cleared' | 'HOLD' | '' = isHold
+      ? 'HOLD'
+      : machine.status === 'READY' || machine.status === 'IN-SESSION'
+        ? 'Cleared'
+        : '';
+
+    const holdReason = isHold
+      ? machine.lockReason ||
+        unresolvedComplaint?.messages.slice(-1)[0]?.body ||
+        (machine.status === 'PENDING VERIFICATION'
+          ? 'Cleaning submitted; awaiting Doctor verification & unlock.'
+          : machine.cleaningRequired
+            ? 'Dialysis completed. Cleaning evidence and Doctor approval required.'
+            : machineStatusLabel(machine.status))
+      : '';
+
+    const completedSessionId =
+      matchedEv?.sessionId ||
+      (record?.status === 'Completed' ? record.sessionId || '' : '') ||
+      seed?.session ||
+      '';
+
+    const externalDisinfectionTime = matchedEv?.submittedAt
+      ? new Date(matchedEv.submittedAt).toLocaleString()
+      : seed?.time || '';
+
+    const verifierName = verifiedMsg?.authorName || '';
+    const verifierSign = verifiedMsg ? `${verifiedMsg.authorName} (${verifiedMsg.authorId})` : '';
+    const clearanceDateTime = verifiedMsg?.createdAt ? new Date(verifiedMsg.createdAt).toLocaleString() : '';
+
+    const previousCleaningLogSummary = [afterUseCleaningLogId, releaseStatus].filter(Boolean).join(' · ');
+
+    return {
+      hisLis,
+      hbvCounsellingPerformedDate,
+      previousCleaningLogSummary,
+      turnover: {
+        machineAssetStation,
+        afterUseCleaningLogId,
+        internalDisinfectionCycleLogId,
+        releaseStatus,
+        holdReason,
+        completedSessionId,
+        externalDisinfectionTime,
+        scheduledDeepCleanDueDate: '',
+        verifierName,
+        verifierSign,
+        clearanceDateTime,
+      },
+    };
+  }
+
+  saveTechnicianForm(
+    patient: ClinicalRecord,
+    nextForm: TechnicianFormData
+  ): { ok: boolean; record?: ClinicalRecord; message: string } {
+    if (this.role() !== 'Technician') {
+      return { ok: false, message: 'Only a Technician can save or submit the Technician clinical form.' };
+    }
+    const existing = this.clinicalRecords().find(p => p.id === patient.id);
+    if (existing?.technicianForm?.status === 'submitted') {
+      return { ok: false, message: 'Technician clinical form is already submitted and permanently locked.' };
+    }
+
+    const now = new Date().toISOString();
+    const techId = this.queryIdentity().Technician || 'TEC-008';
+    const techName = this.queryPeople().find(p => p.id === techId)?.name || 'Arun Raj';
+
+    const autoSnapshot = this.fetchTechnicianAutoData(nextForm.uhidFetched || patient.uhid || patient.id, patient);
+    const preservedItems = (nextForm.itemChecks || []).map(row =>
+      row.key === 'hbv_counselling' || row.performedDateAuto
+        ? {
+            ...row,
+            performedDate: autoSnapshot.hbvCounsellingPerformedDate,
+            performedDateAuto: true,
+          }
+        : { ...row }
+    );
+
+    const isSubmit = nextForm.status === 'submitted';
+    const sanitizedForm: TechnicianFormData = {
+      ...nextForm,
+      status: isSubmit ? 'submitted' : 'draft',
+      lastSavedAt: now,
+      submittedAt: isSubmit ? now : undefined,
+      submittedBy: isSubmit ? `${techName} (Technician)` : undefined,
+      itemChecks: preservedItems,
+      turnover: { ...autoSnapshot.turnover },
+    };
+
+    const updatedRecord: ClinicalRecord = {
+      ...(existing || patient),
+      technicianForm: sanitizedForm,
+    };
+
+    this.clinicalRecords.update(curr =>
+      curr.some(p => p.id === updatedRecord.id)
+        ? curr.map(p => (p.id === updatedRecord.id ? updatedRecord : p))
+        : [...curr, updatedRecord]
+    );
+    this.addLog(
+      isSubmit ? 'Technician clinical form submitted' : 'Technician clinical form saved',
+      `${updatedRecord.name} (${updatedRecord.uhid || updatedRecord.id})`
+    );
+    return {
+      ok: true,
+      record: updatedRecord,
+      message: isSubmit ? 'Technician clinical form submitted and permanently locked.' : 'Technician clinical form saved.',
+    };
   }
 
   reserveSlot(record: ClinicalRecord, booking: Booking): void {

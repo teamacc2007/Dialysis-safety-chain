@@ -358,6 +358,148 @@ export interface NurseFormData {
   capaLinkage: CapaLinkageRow[];
 }
 
+export type DoctorShiftCode = 'M' | 'A' | 'E';
+
+export interface DoctorComplicationRecordRow {
+  dateAndDetails: string;
+  accessEventIntervention: string;
+  clinicianOutcome: string;
+}
+
+export interface DoctorPrescriptionChangeRow {
+  changeDateTime: string;
+  parameter: string;
+  indication: string;
+  newOrder: string;
+  authorizedPrescriberRegNo: string;
+}
+
+export interface DoctorHcvChronologyRow {
+  id: string;
+  specimenDate: string;
+  antiHcvAssayResult: string;
+  rnaResultIuMlLod: string;
+  alt: string;
+  labReportId: string;
+  source: 'LIS' | 'Doctor';
+}
+
+export interface DoctorHisLisSnapshot {
+  uhid: string;
+  found: boolean;
+  hisFields: { label: string; value: string }[];
+  sessionFields: { label: string; value: string }[];
+  lisFields: { label: string; value: string }[];
+  hcvRecords: DoctorHcvChronologyRow[];
+}
+
+export interface DoctorFormData {
+  status: 'draft' | 'submitted';
+  lastSavedAt?: string;
+  submittedAt?: string;
+  submittedBy?: string;
+  uhidFetched?: string;
+  // Section A: Patient-Level CAPA Linkage
+  capaLinkage: CapaLinkageRow[];
+  // Section B: Date of Complication & Details
+  complicationRecords: DoctorComplicationRecordRow[];
+  // Section C: Patient-specific access precautions / planned intervention (A6-A8)
+  prescriptionFirstIssued: string;
+  reviewedDate: string;
+  frequencyDays: string;
+  assignedShift: DoctorShiftCode[];
+  modality: string;
+  membrane: string;
+  dialyserSpecification: string;
+  sessionDurationMin: string;
+  qbQd: string;
+  targetDryWeightUfPlan: string;
+  dialysateComposition: string;
+  dialysateTemperature: string;
+  anticoagulationAgentDose: string;
+  regularMedicinesDoseFrequency: string;
+  // Section D: Prescription Change / Modification Records
+  prescriptionChanges: DoctorPrescriptionChangeRow[];
+  // Section E: HCV Chronology
+  hcvChronology: DoctorHcvChronologyRow[];
+  // Subsection D3: Infectious disease / infection-control specialist advisory
+  d3ReviewDate: string;
+  d3FindingsInfectionStatus: string;
+  d3SpecificInstructionNextDue: string;
+  d3SpecialistNameSignature: string;
+}
+
+export interface TechnicianItemCheckRow {
+  key: string;
+  label: string;
+  performedDate: string;
+  responsibleStaffOutcome: string;
+  performedDateAuto?: boolean;
+}
+
+export type TechnicianCheckResult = 'Y' | 'N' | 'NA' | '';
+
+export interface TechnicianPreUseCheckRow {
+  key: string;
+  label: string;
+  result: TechnicianCheckResult;
+  timeException: string;
+}
+
+export interface TechnicianTurnoverSnapshot {
+  machineAssetStation: string;
+  afterUseCleaningLogId: string;
+  internalDisinfectionCycleLogId: string;
+  releaseStatus: 'Cleared' | 'HOLD' | '';
+  holdReason: string;
+  completedSessionId: string;
+  externalDisinfectionTime: string;
+  scheduledDeepCleanDueDate: string;
+  verifierName: string;
+  verifierSign: string;
+  clearanceDateTime: string;
+}
+
+export interface TechnicianAutoFetchSnapshot {
+  hisLis: DoctorHisLisSnapshot;
+  hbvCounsellingPerformedDate: string;
+  previousCleaningLogSummary: string;
+  turnover: TechnicianTurnoverSnapshot;
+}
+
+export interface TechnicianFormData {
+  status: 'draft' | 'submitted';
+  lastSavedAt?: string;
+  submittedAt?: string;
+  submittedBy?: string;
+  uhidFetched?: string;
+  // Section A: 8-row Item / check table
+  itemChecks: TechnicianItemCheckRow[];
+  // Section B: Prescribed treatment and equipment by technician
+  dialysisNo: string;
+  dialyserId: string;
+  dialysateK: string;
+  dialysateNa: string;
+  dialysateBicarbonate: string;
+  ufGoal: string;
+  heparinAgent: string;
+  heparinOrder: string;
+  heparinDose: string;
+  dialyserSingleUse: boolean;
+  dialysisDuration: string;
+  qb: string;
+  qd: string;
+  acidConcentrateType: string;
+  temp: string;
+  conductivity: string;
+  needleGauge: string;
+  catheter: string;
+  // Section C: Technical and infection-control pre-use verification (7 fixed checks)
+  preUseChecks: TechnicianPreUseCheckRow[];
+  // Section D: Machine turnover — linked technical record (AUTOFETCH snapshot)
+  turnover?: TechnicianTurnoverSnapshot;
+}
+
 export interface ClinicalRecord {
   id: string;
   name: string;
@@ -406,6 +548,8 @@ export interface ClinicalRecord {
   clearedAt?: string;
   completedAt?: string;
   nurseForm?: NurseFormData;
+  doctorForm?: DoctorFormData;
+  technicianForm?: TechnicianFormData;
 }
 
 export interface IntakeSlot {
