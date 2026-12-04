@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   BTN_CLS,
@@ -22,7 +22,7 @@ import { DecorativeWavesComponent } from './components/shared/decorative-waves.c
 import { DialogComponent } from './components/shared/dialog.component';
 import { BadgeComponent } from './components/shared/badge.component';
 import { IconComponent } from './components/shared/icon.component';
-import { NotificationBellComponent } from './components/shared/notification-bell.component';
+import { NotificationBellComponent, NotificationPanelComponent } from './components/shared/notification-bell.component';
 import { PhotoProofComponent } from './components/shared/photo-proof.component';
 import { ScheduleDashboardComponent } from './components/shared/schedule-dashboard.component';
 import { LoginComponent } from './components/portals/login.component';
@@ -67,6 +67,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
     BadgeComponent,
     IconComponent,
     NotificationBellComponent,
+    NotificationPanelComponent,
     PhotoProofComponent,
     ScheduleDashboardComponent,
     LoginComponent,
@@ -258,13 +259,24 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
 
           <main class="relative mx-auto max-w-[1560px] p-4 md:p-6 lg:p-7 [&_h1]:tracking-tight [&_h2]:tracking-tight [&_h3]:tracking-[-0.015em]">
             @if (showPageHeader()) {
-              <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <div [class]="'flex flex-wrap items-center justify-between gap-3 ' + (dashboardSessionDate() ? 'mb-3' : 'mb-6')">
                 <h1 class="text-2xl font-semibold tracking-tight">{{ pageHeading() }}</h1>
-                @if (state.role() === 'Admin') {
-                  <button type="button" [class]="btnCls" (click)="state.exportLogs()">
-                    <app-icon name="log" className="h-4 w-4" />
-                    Export activity
-                  </button>
+                @if (state.role() === 'Admin' || dashboardSessionDate()) {
+                  <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+                    @if (state.role() === 'Admin') {
+                      <button type="button" [class]="btnCls" (click)="state.exportLogs()">
+                        <app-icon name="log" className="h-4 w-4" />
+                        Export activity
+                      </button>
+                    }
+                    @if (dashboardSessionDate(); as sessionDate) {
+                      <span class="text-xs font-medium text-slate-600">{{ sessionDate }}</span>
+                      <button type="button" [class]="btnCls" (click)="scheduleDashboard()?.backToCalendar()">
+                        <app-icon name="calendar" className="h-4 w-4" />
+                        Calendar
+                      </button>
+                    }
+                  </div>
                 }
               </div>
             }
@@ -404,6 +416,9 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
           </main>
         </div>
 
+        <!-- NOTIFICATION PANEL DRAWER (rendered outside header backdrop-blur containing block) -->
+        <app-notification-panel [extra]="patientNotificationExtras()" />
+
         <!-- MOBILE DRAWER -->
         @if (state.drawer()) {
           <app-dialog
@@ -460,15 +475,16 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
         <!-- PATIENT PROFILE MODAL (from clicking patient hyperlinks) -->
         @if (state.profileRecord(); as prof) {
           @if (state.role() !== 'Patient') {
-            <app-dialog title="Patient Profile" [wide]="true" (close)="state.profileRecord.set(null)">
+            <app-dialog title="Patient Profile" [wide]="true" (close)="closeProfileModal()">
               <app-clinical-patient-detail
                 [patient]="resolvedProfileRecord(prof)"
                 [role]="nonPatientRole()"
                 [machines]="state.machines()"
                 [bookings]="state.bookings()"
+                [initialTab]="state.profileInitialTab()"
                 (updateRecord)="state.updateClinical($event)"
                 (reserve)="state.reserveSlot($event.record, $event.booking)"
-                (back)="state.profileRecord.set(null)"
+                (back)="closeProfileModal()"
               />
             </app-dialog>
           }
@@ -722,6 +738,14 @@ export class App {
       .map(r => `Please submit missing reports: ${r.missing}`);
   });
 
+  readonly scheduleDashboard = viewChild(ScheduleDashboardComponent);
+
+  readonly dashboardSessionDate = computed(() => {
+    if (this.state.role() === 'Patient' || this.state.view() !== 'Dashboard') return '';
+    const dash = this.scheduleDashboard();
+    return dash?.selectedDate() && dash?.selectedMachineId() ? dash.formattedSelectedDate() : '';
+  });
+
   readonly showPageHeader = computed(() => {
     const r = this.state.role();
     const v = this.state.view();
@@ -785,6 +809,11 @@ export class App {
 
   resolvedProfileRecord(prof: ClinicalRecord): ClinicalRecord {
     return this.state.clinicalRecords().find(p => p.id === prof.id) || prof;
+  }
+
+  closeProfileModal(): void {
+    this.state.profileRecord.set(null);
+    this.state.profileInitialTab.set(0);
   }
 
   closeModal(): void {

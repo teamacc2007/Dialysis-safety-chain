@@ -81,6 +81,8 @@ export class DialysisStateService {
   readonly view = signal<string>('Dashboard');
   readonly collapsed = signal(false);
   readonly drawer = signal(false);
+  readonly notificationsOpen = signal(false);
+  readonly readRoleNotices = signal<Record<string, boolean>>({});
   readonly modal = signal('');
   readonly selectedMachineId = signal(3);
   readonly toast = signal('');
@@ -92,6 +94,7 @@ export class DialysisStateService {
   readonly remaining = signal(14280);
   readonly cleaningComplaintOpen = signal(false);
   readonly profileRecord = signal<ClinicalRecord | null>(null);
+  readonly profileInitialTab = signal(0);
   readonly timelinePatient = signal<PatientTimelineSelection | null>(null);
 
   readonly clinicalRecords = signal<ClinicalRecord[]>(
@@ -240,11 +243,21 @@ export class DialysisStateService {
 
   private toastTimer?: ReturnType<typeof setTimeout>;
   private countdownTimer?: ReturnType<typeof setInterval>;
+  private lastClinicalRaw = '';
 
   constructor() {
     this.seedInitialState();
+    this.restoreDeepLinkIfLoggedIn();
 
-    effect(() => saveLocal('tsr-clinical-chain-v2', this.clinicalRecords()));
+    effect(() => {
+      const records = this.clinicalRecords();
+      try {
+        this.lastClinicalRaw = JSON.stringify(records);
+      } catch {
+        // Ignore serialization check failure
+      }
+      saveLocal('tsr-clinical-chain-v2', records);
+    });
     effect(() => saveLocal('tsr-fleet-v3', this.storedMachines()));
     effect(() => saveLocal('tsr-audit-v3', this.logs()));
     effect(() => saveLocal('tsr-bookings-v3', this.bookings()));
@@ -318,26 +331,67 @@ export class DialysisStateService {
 
   login(r: Role): void {
     this.role.set(r);
+    saveLocal('tsr-active-session-role-v1', r);
     this.view.set(NAVIGATION[r][0][0]);
     this.pool.set('All');
     this.search.set('');
     this.modal.set('');
     this.drawer.set(false);
+    this.notificationsOpen.set(false);
+    this.profileInitialTab.set(0);
   }
 
   logout(): void {
     this.role.set(null);
+    saveLocal('tsr-active-session-role-v1', null);
     this.modal.set('');
     this.drawer.set(false);
+    this.notificationsOpen.set(false);
     this.showToast('');
     this.cleaningComplaintOpen.set(false);
     this.profileRecord.set(null);
+    this.profileInitialTab.set(0);
+  }
+
+  private restoreDeepLinkIfLoggedIn(): void {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const patientKey = params.get('patient') || params.get('uhid') || '';
+    const tabParam = params.get('tab') || '';
+    const viewParam = params.get('view') || '';
+    if (!patientKey || tabParam !== 'vitals') return;
+
+    const sessionRole = loadLocal<Role | null>('tsr-active-session-role-v1', null);
+    if (!sessionRole || !NAVIGATION[sessionRole]) return;
+
+    this.role.set(sessionRole);
+    const targetView = NAVIGATION[sessionRole].some(([label]) => label === viewParam)
+      ? viewParam
+      : NAVIGATION[sessionRole][0][0];
+    this.view.set(targetView);
+    this.profileInitialTab.set(1);
+    this.openClinicalPatientByKey(patientKey);
+  }
+
+  syncClinicalFromStorage(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem('tsr-clinical-chain-v2');
+      if (!raw || raw === this.lastClinicalRaw) return;
+      const parsed = JSON.parse(raw) as ClinicalRecord[];
+      if (!Array.isArray(parsed)) return;
+      this.lastClinicalRaw = raw;
+      this.clinicalRecords.set(normalizeClinicalRecords(parsed));
+    } catch {
+      // Ignore storage read/parse error
+    }
   }
 
   go(v: string): void {
     this.view.set(v);
     this.search.set('');
     this.drawer.set(false);
+    this.notificationsOpen.set(false);
   }
 
   addLog(action: string, detail: string): void {
@@ -909,7 +963,7 @@ export class DialysisStateService {
   }
 
   openClinicalPatientByKey(key: string): void {
-    const rec = this.clinicalRecords().find(p => p.id === key || p.name === key);
+    const rec = this.clinicalRecords().find(p => p.id === key || p.uhid === key || p.name === key);
     if (rec) {
       this.profileRecord.set(rec);
       return;
@@ -954,6 +1008,7 @@ export class DialysisStateService {
     if (thread && r) {
       const person = thread.recipientRole === r ? thread.recipientId : thread.senderId;
       this.queryIdentity.update(curr => ({ ...curr, [r]: person }));
+      this.markQueryRead(id, person);
     }
     this.queryFocus.set(id);
     if (thread?.cleaning && r === 'Doctor') {
@@ -965,6 +1020,34 @@ export class DialysisStateService {
       this.view.set('Queries');
     }
     this.drawer.set(false);
+    this.notificationsOpen.set(false);
+  }
+
+  private roleNoticeKey(role: Role, text: string): string {
+    return `${role}::${text}`;
+  }
+
+  isRoleNoticeRead(role: Role | null, text: string): boolean {
+    return !!role && !!this.readRoleNotices()[this.roleNoticeKey(role, text)];
+  }
+
+  markRoleNoticeRead(role: Role | null, text: string): void {
+    if (!role || !text) return;
+    const key = this.roleNoticeKey(role, text);
+    if (this.readRoleNotices()[key]) return;
+    this.readRoleNotices.update(curr => ({ ...curr, [key]: true }));
+  }
+
+  markAllRoleNoticesRead(role: Role | null, texts: string[]): void {
+    if (!role) return;
+    this.readRoleNotices.update(curr => {
+      const next = { ...curr };
+      for (const text of texts) {
+        if (text) next[this.roleNoticeKey(role, text)] = true;
+      }
+      return next;
+    });
+    this.markRoleQueriesRead();
   }
 
   markQueryRead(id: string, person: string): void {

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   AttendanceDeviationRow,
@@ -28,6 +28,15 @@ import {
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { DialogComponent } from '../shared/dialog.component';
+import {
+  focusFirstInvalidField,
+  FormStepBarComponent,
+  ICON_ADD_BTN_CLS,
+  ICON_REMOVE_BTN_CLS,
+  INVALID_FIELD_CLS,
+  isBlankValue,
+  scrollToStepTop,
+} from '../shared/form-step-helpers';
 import { IconComponent } from '../shared/icon.component';
 
 const DEFAULT_EXPOSURE_CATEGORIES = [
@@ -143,11 +152,11 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
 @Component({
   selector: 'app-nurse-patient-form',
   standalone: true,
-  imports: [FormsModule, IconComponent, DialogComponent],
+  imports: [FormsModule, IconComponent, DialogComponent, FormStepBarComponent],
   template: `
     <div class="space-y-4">
       <!-- Top Form Status & Section Selector -->
-      <section [class]="panelCls + ' p-4 md:p-5'">
+      <section data-step-top="true" [class]="panelCls + ' p-4 md:p-5'">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -317,27 +326,37 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
         }
 
         @if (statusMessage()) {
-          <p role="status" class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
+          <p
+            role="status"
+            [class]="
+              'mt-3 rounded-xl border px-3.5 py-2.5 text-sm font-medium ' +
+              (statusError() ? 'border-red-200 bg-red-50 text-red-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900')
+            "
+          >
             {{ statusMessage() }}
           </p>
         }
 
-        <!-- Section Dropdown Selector -->
-        <div class="mt-4 border-t border-slate-100 pt-4">
-          <label class="grid max-w-md gap-1.5 text-xs font-semibold text-slate-600">
+        <!-- Section Step Selector -->
+        <div class="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-slate-100 pt-4">
+          <label class="grid min-w-0 flex-1 max-w-md gap-1.5 text-xs font-semibold text-slate-600">
             Section
             <select
               aria-label="Form section"
               [class]="inputCls"
               [ngModel]="activeSection()"
-              (ngModelChange)="activeSection.set($event)"
+              (ngModelChange)="onSectionSelect($event)"
             >
-              <option value="all">All Sections (7)</option>
-              @for (sec of sections; track sec.id) {
-                <option [value]="sec.id">{{ sec.num }}. {{ sec.title }}</option>
+              @for (sec of sections; track sec.id; let idx = $index) {
+                <option [value]="sec.id" [disabled]="!isFrozen() && idx > maxUnlockedStep()">
+                  {{ sec.num }}. {{ sec.title }}
+                </option>
               }
             </select>
           </label>
+          <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
+            Step {{ currentStepIndex() + 1 }} of {{ sections.length }}
+          </span>
         </div>
       </section>
 
@@ -403,9 +422,11 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </span>
                 }
               </span>
+              @let errDialysisType = showError(!previousDialysisType() && isBlank(form().dialysisType));
               <select
                 [disabled]="isFrozen() || !!previousDialysisType()"
-                [class]="inputCls"
+                [attr.data-invalid]="errDialysisType ? 'true' : null"
+                [class]="fieldCls(inputCls, errDialysisType)"
                 [ngModel]="form().dialysisType"
                 (ngModelChange)="setField('dialysisType', $event)"
               >
@@ -414,46 +435,58 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                 <option value="Acute">Acute</option>
                 <option value="Temporary">Temporary</option>
               </select>
+              @if (errDialysisType) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               First dialysis date (any centre)
+              @let errFirstDate = showError(isBlank(form().firstDialysisDate));
               <input
                 type="date"
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errFirstDate ? 'true' : null"
+                [class]="fieldCls(inputCls, errFirstDate)"
                 [ngModel]="form().firstDialysisDate"
                 (ngModelChange)="setField('firstDialysisDate', $event)"
               />
+              @if (errFirstDate) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700 md:col-span-2">
               Referring facility and contact
+              @let errRefFac = showError(isBlank(form().referringFacility));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errRefFac ? 'true' : null"
+                [class]="fieldCls(inputCls, errRefFac)"
                 placeholder="Hospital / clinic name and phone"
                 [ngModel]="form().referringFacility"
                 (ngModelChange)="setField('referringFacility', $event)"
               />
+              @if (errRefFac) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Primary renal diagnosis / CKD cause
+              @let errPrimaryDx = showError(isBlank(form().primaryRenalDiagnosis));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errPrimaryDx ? 'true' : null"
+                [class]="fieldCls(inputCls, errPrimaryDx)"
                 placeholder="e.g. Diabetic nephropathy / HTN nephrosclerosis"
                 [ngModel]="form().primaryRenalDiagnosis"
                 (ngModelChange)="setField('primaryRenalDiagnosis', $event)"
               />
+              @if (errPrimaryDx) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               CKD stage
+              @let errCkdStage = showError(isBlank(form().ckdStage));
               <select
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errCkdStage ? 'true' : null"
+                [class]="fieldCls(inputCls, errCkdStage)"
                 [ngModel]="form().ckdStage"
                 (ngModelChange)="setField('ckdStage', $event)"
               >
@@ -464,57 +497,72 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                 <option value="AKI on CKD">AKI on CKD</option>
                 <option value="AKI">Acute Kidney Injury (AKI)</option>
               </select>
+              @if (errCkdStage) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Diabetes / hypertension / cardiovascular disease
+              @let errComorb = showError(isBlank(form().comorbidities));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errComorb ? 'true' : null"
+                [class]="fieldCls(inputCls, errComorb)"
                 placeholder="e.g. T2DM (10 yrs), HTN, CAD"
                 [ngModel]="form().comorbidities"
                 (ngModelChange)="setField('comorbidities', $event)"
               />
+              @if (errComorb) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Other comorbidities / immunosuppression
+              @let errOtherComorb = showError(isBlank(form().otherComorbidities));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errOtherComorb ? 'true' : null"
+                [class]="fieldCls(inputCls, errOtherComorb)"
                 placeholder="e.g. Hypothyroid, steroids, none"
                 [ngModel]="form().otherComorbidities"
                 (ngModelChange)="setField('otherComorbidities', $event)"
               />
+              @if (errOtherComorb) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Allergies / previous adverse reactions
+              @let errAllergies = showError(isBlank(form().allergies));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errAllergies ? 'true' : null"
+                [class]="fieldCls(inputCls, errAllergies)"
                 placeholder="Drug, latex, dialyser membrane reactions or Nil"
                 [ngModel]="form().allergies"
                 (ngModelChange)="setField('allergies', $event)"
               />
+              @if (errAllergies) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Residual urine output (mL/day)
+              @let errUrine = showError(isBlank(form().residualUrineOutput));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errUrine ? 'true' : null"
+                [class]="fieldCls(inputCls, errUrine)"
                 placeholder="e.g. 200 mL/day or Anuric"
                 [ngModel]="form().residualUrineOutput"
                 (ngModelChange)="setField('residualUrineOutput', $event)"
               />
+              @if (errUrine) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Mobility / Fall risk screening for adults
+              @let errMobility = showError(isBlank(form().mobilityFallRisk));
               <select
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errMobility ? 'true' : null"
+                [class]="fieldCls(inputCls, errMobility)"
                 [ngModel]="form().mobilityFallRisk"
                 (ngModelChange)="setField('mobilityFallRisk', $event)"
               >
@@ -523,39 +571,49 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                 <option value="Moderate risk · Assisted ambulation">Moderate risk · Assisted ambulation</option>
                 <option value="High risk · Wheelchair / stretcher bound">High risk · Wheelchair / stretcher bound</option>
               </select>
+              @if (errMobility) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Nutrition concerns
+              @let errNutrition = showError(isBlank(form().nutritionConcerns));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errNutrition ? 'true' : null"
+                [class]="fieldCls(inputCls, errNutrition)"
                 placeholder="e.g. Poor appetite, hypoalbuminaemia, nil"
                 [ngModel]="form().nutritionConcerns"
                 (ngModelChange)="setField('nutritionConcerns', $event)"
               />
+              @if (errNutrition) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               Transplant history
+              @let errTransplant = showError(isBlank(form().transplantHistory));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errTransplant ? 'true' : null"
+                [class]="fieldCls(inputCls, errTransplant)"
                 placeholder="Donor date / failed graft / Nil"
                 [ngModel]="form().transplantHistory"
                 (ngModelChange)="setField('transplantHistory', $event)"
               />
+              @if (errTransplant) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
               PD (Peritoneal Dialysis) history
+              @let errPd = showError(isBlank(form().pdHistory));
               <input
                 [disabled]="isFrozen()"
-                [class]="inputCls"
+                [attr.data-invalid]="errPd ? 'true' : null"
+                [class]="fieldCls(inputCls, errPd)"
                 placeholder="CAPD duration / peritonitis / Nil"
                 [ngModel]="form().pdHistory"
                 (ngModelChange)="setField('pdHistory', $event)"
               />
+              @if (errPd) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
           </div>
         </section>
@@ -581,8 +639,14 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   <p class="text-xs text-slate-600">Document proof annexured; record prior centres and transfer sessions.</p>
                 </div>
                 @if (!isFrozen()) {
-                  <button type="button" [class]="btnCls" (click)="addOutsideDialysis()">
-                    <app-icon name="plus" className="h-4 w-4" />Add Row
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addOutsideDialysis()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
                   </button>
                 }
               </div>
@@ -602,30 +666,49 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (row of form().outsideDialysis; track $index; let i = $index) {
-                      <tr class="border-t border-slate-100">
+                      @let errOutCentre = showError(isBlank(row.centre));
+                      @let errOutDates = showError(isBlank(row.dates));
+                      @let errOutSess = showError(isBlank(row.sessions));
+                      @let errOutAcc = showError(isBlank(row.access));
+                      @let errOutRec = showError(isBlank(row.recordAvailable));
+                      <tr class="border-t border-slate-100 align-top">
                         <td class="p-2">
-                          <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.centre" (ngModelChange)="updateRow('outsideDialysis', i, 'centre', $event)" placeholder="Centre name" />
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errOutCentre ? 'true' : null" [class]="fieldCls(cellCls, errOutCentre)" [ngModel]="row.centre" (ngModelChange)="updateRow('outsideDialysis', i, 'centre', $event)" placeholder="Centre name" />
+                          @if (errOutCentre) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                         <td class="p-2">
-                          <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.dates" (ngModelChange)="updateRow('outsideDialysis', i, 'dates', $event)" placeholder="DD/MM – DD/MM" />
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errOutDates ? 'true' : null" [class]="fieldCls(cellCls, errOutDates)" [ngModel]="row.dates" (ngModelChange)="updateRow('outsideDialysis', i, 'dates', $event)" placeholder="DD/MM – DD/MM" />
+                          @if (errOutDates) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                         <td class="p-2">
-                          <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.sessions" (ngModelChange)="updateRow('outsideDialysis', i, 'sessions', $event)" placeholder="Count" />
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errOutSess ? 'true' : null" [class]="fieldCls(cellCls, errOutSess)" [ngModel]="row.sessions" (ngModelChange)="updateRow('outsideDialysis', i, 'sessions', $event)" placeholder="Count" />
+                          @if (errOutSess) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                         <td class="p-2">
-                          <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.access" (ngModelChange)="updateRow('outsideDialysis', i, 'access', $event)" placeholder="AVF / CVC" />
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errOutAcc ? 'true' : null" [class]="fieldCls(cellCls, errOutAcc)" [ngModel]="row.access" (ngModelChange)="updateRow('outsideDialysis', i, 'access', $event)" placeholder="AVF / CVC" />
+                          @if (errOutAcc) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                         <td class="p-2">
-                          <select [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.recordAvailable" (ngModelChange)="updateRow('outsideDialysis', i, 'recordAvailable', $event)">
+                          <select [disabled]="isFrozen()" [attr.data-invalid]="errOutRec ? 'true' : null" [class]="fieldCls(cellCls, errOutRec)" [ngModel]="row.recordAvailable" (ngModelChange)="updateRow('outsideDialysis', i, 'recordAvailable', $event)">
                             <option value="">Select</option>
                             <option value="Yes">Yes</option>
                             <option value="No">No</option>
                             <option value="Pending">Pending</option>
                           </select>
+                          @if (errOutRec) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                         @if (!isFrozen()) {
                           <td class="p-2 text-center">
-                            <button type="button" class="text-xs font-semibold text-red-700 hover:underline cursor-pointer" (click)="removeRow('outsideDialysis', i)">Remove</button>
+                            <button
+                              type="button"
+                              [disabled]="form().outsideDialysis.length <= 1"
+                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                              title="Remove row"
+                              aria-label="Remove row"
+                              (click)="removeRow('outsideDialysis', i)"
+                            >
+                              <app-icon name="minus" className="h-4 w-4" />
+                            </button>
                           </td>
                         }
                       </tr>
@@ -650,13 +733,17 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (row of form().exposureHistory; track row.category; let i = $index) {
-                      <tr class="border-t border-slate-100">
+                      @let errExpDate = showError(isBlank(row.dateFacility));
+                      @let errExpSrc = showError(isBlank(row.source));
+                      <tr class="border-t border-slate-100 align-top">
                         <td class="px-3 py-2.5 font-medium text-slate-800">{{ row.category }}</td>
                         <td class="p-2">
-                          <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.dateFacility" (ngModelChange)="updateRow('exposureHistory', i, 'dateFacility', $event)" placeholder="Date, facility or Nil" />
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errExpDate ? 'true' : null" [class]="fieldCls(cellCls, errExpDate)" [ngModel]="row.dateFacility" (ngModelChange)="updateRow('exposureHistory', i, 'dateFacility', $event)" placeholder="Date, facility or Nil" />
+                          @if (errExpDate) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                         <td class="p-2">
-                          <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.source" (ngModelChange)="updateRow('exposureHistory', i, 'source', $event)" placeholder="Patient report / Discharge summary" />
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errExpSrc ? 'true' : null" [class]="fieldCls(cellCls, errExpSrc)" [ngModel]="row.source" (ngModelChange)="updateRow('exposureHistory', i, 'source', $event)" placeholder="Patient report / Discharge summary" />
+                          @if (errExpSrc) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                       </tr>
                     }
@@ -671,7 +758,8 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Access type
-                  <select [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().accessType" (ngModelChange)="setField('accessType', $event)">
+                  @let errAccType = showError(isBlank(form().accessType));
+                  <select [disabled]="isFrozen()" [attr.data-invalid]="errAccType ? 'true' : null" [class]="fieldCls(inputCls, errAccType)" [ngModel]="form().accessType" (ngModelChange)="setField('accessType', $event)">
                     <option value="">Select access type</option>
                     <option value="AVF">AVF (AV Fistula)</option>
                     <option value="AVG">AVG (AV Graft)</option>
@@ -680,13 +768,15 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                     <option value="TDC">TDC</option>
                     <option value="Permcath">Permcath</option>
                   </select>
+                  @if (errAccType) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
-                <fieldset class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                <fieldset class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700" [attr.data-invalid]="showError(isBlank(form().accessSide)) ? 'true' : null">
                   <legend class="text-sm font-medium text-slate-700">Access side</legend>
+                  @let errAccSide = showError(isBlank(form().accessSide));
                   <div class="flex gap-2">
                     @for (side of accessSides; track side) {
-                      <label [class]="'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border px-3 text-sm cursor-pointer ' + (form().accessSide === side ? 'border-[#6B1D2F] bg-[#fbf5f7] font-semibold text-[#6B1D2F]' : 'border-slate-200 bg-white')">
+                      <label [class]="'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border px-3 text-sm cursor-pointer ' + (form().accessSide === side ? 'border-[#6B1D2F] bg-[#fbf5f7] font-semibold text-[#6B1D2F]' : errAccSide ? 'border-red-500 bg-red-50 text-red-900' : 'border-slate-200 bg-white')">
                         <input
                           type="radio"
                           name="accessSide"
@@ -699,31 +789,42 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                       </label>
                     }
                   </div>
+                  @if (errAccSide) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </fieldset>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Anatomical site
-                  <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().anatomicalSite" (ngModelChange)="setField('anatomicalSite', $event)" placeholder="e.g. Radiocephalic / IJV" />
+                  @let errAnatSite = showError(isBlank(form().anatomicalSite));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errAnatSite ? 'true' : null" [class]="fieldCls(inputCls, errAnatSite)" [ngModel]="form().anatomicalSite" (ngModelChange)="setField('anatomicalSite', $event)" placeholder="e.g. Radiocephalic / IJV" />
+                  @if (errAnatSite) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Creation / insertion date
-                  <input type="date" [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().accessCreationDate" (ngModelChange)="setField('accessCreationDate', $event)" />
+                  @let errAccCreate = showError(isBlank(form().accessCreationDate));
+                  <input type="date" [disabled]="isFrozen()" [attr.data-invalid]="errAccCreate ? 'true' : null" [class]="fieldCls(inputCls, errAccCreate)" [ngModel]="form().accessCreationDate" (ngModelChange)="setField('accessCreationDate', $event)" />
+                  @if (errAccCreate) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Last access assessment date
-                  <input type="date" [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().lastAccessAssessmentDate" (ngModelChange)="setField('lastAccessAssessmentDate', $event)" />
+                  @let errAccLast = showError(isBlank(form().lastAccessAssessmentDate));
+                  <input type="date" [disabled]="isFrozen()" [attr.data-invalid]="errAccLast ? 'true' : null" [class]="fieldCls(inputCls, errAccLast)" [ngModel]="form().lastAccessAssessmentDate" (ngModelChange)="setField('lastAccessAssessmentDate', $event)" />
+                  @if (errAccLast) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Thrill / bruit at AVF
-                  <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().accessThrillBruit" (ngModelChange)="setField('accessThrillBruit', $event)" placeholder="Strong thrill & bruit / Weak / NA" />
+                  @let errThrill = showError(isBlank(form().accessThrillBruit));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errThrill ? 'true' : null" [class]="fieldCls(inputCls, errThrill)" [ngModel]="form().accessThrillBruit" (ngModelChange)="setField('accessThrillBruit', $event)" placeholder="Strong thrill & bruit / Weak / NA" />
+                  @if (errThrill) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700 md:col-span-2 lg:col-span-3">
                   Prior infections / Thrombosis / Interventions
-                  <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().priorAccessEvents" (ngModelChange)="setField('priorAccessEvents', $event)" placeholder="History of thrombosis, fistuloplasty, exit-site infection or Nil" />
+                  @let errPriorAcc = showError(isBlank(form().priorAccessEvents));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPriorAcc ? 'true' : null" [class]="fieldCls(inputCls, errPriorAcc)" [ngModel]="form().priorAccessEvents" (ngModelChange)="setField('priorAccessEvents', $event)" placeholder="History of thrombosis, fistuloplasty, exit-site infection or Nil" />
+                  @if (errPriorAcc) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
               </div>
             </div>
@@ -748,13 +849,13 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="text-slate-700">
                 <strong class="text-[#6B1D2F]">Pre-dialysis vitals</strong> (Temperature, BP, Pulse, RR, SpO₂, Weight &amp; IDWG) are entered directly in the
                 <strong>Vitals &amp; Vascular Access</strong> tab.
-                @if (patient().vitals) {
+                @if (currentVitals(); as v) {
                   <span class="ml-1 text-xs font-medium text-emerald-800">
-                    Current: BP {{ patient().vitals!.bp }} · PR {{ patient().vitals!.pulse }} · SpO₂ {{ patient().vitals!.spo2 }}%
+                    Current: BP {{ v.bp }} · PR {{ v.pulse }} · SpO₂ {{ v.spo2 }}%
                   </span>
                 }
               </div>
-              <button type="button" [class]="btnCls" (click)="openVitals.emit()">
+              <button type="button" [class]="btnCls" (click)="openVitalsInNewTab()">
                 Open Vitals Tab
               </button>
             </div>
@@ -762,55 +863,75 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             <div class="grid gap-4 md:grid-cols-3">
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Bystander / Attender Name
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().senderName" (ngModelChange)="setField('senderName', $event)" placeholder="Attender name" />
+                @let errSenderName = showError(isBlank(form().senderName));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errSenderName ? 'true' : null" [class]="fieldCls(inputCls, errSenderName)" [ngModel]="form().senderName" (ngModelChange)="setField('senderName', $event)" placeholder="Attender name" />
+                @if (errSenderName) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Relation
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().senderRelation" (ngModelChange)="setField('senderRelation', $event)" placeholder="e.g. Spouse, Son, Daughter" />
+                @let errSenderRel = showError(isBlank(form().senderRelation));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errSenderRel ? 'true' : null" [class]="fieldCls(inputCls, errSenderRel)" [ngModel]="form().senderRelation" (ngModelChange)="setField('senderRelation', $event)" placeholder="e.g. Spouse, Son, Daughter" />
+                @if (errSenderRel) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Contact Number
-                <input type="tel" [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().senderContact" (ngModelChange)="setField('senderContact', $event)" placeholder="10-digit mobile no." />
+                @let errSenderPhone = showError(isBlank(form().senderContact));
+                <input type="tel" [disabled]="isFrozen()" [attr.data-invalid]="errSenderPhone ? 'true' : null" [class]="fieldCls(inputCls, errSenderPhone)" [ngModel]="form().senderContact" (ngModelChange)="setField('senderContact', $event)" placeholder="10-digit mobile no." />
+                @if (errSenderPhone) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
             </div>
 
             <div class="grid gap-4 md:grid-cols-2">
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Pre-dialysis access site check (infection signs / tenderness)
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().preDialysisAccessCheck" (ngModelChange)="setField('preDialysisAccessCheck', $event)" placeholder="Clean, dry, no erythema / swelling / discharge" />
+                @let errPreAcc = showError(isBlank(form().preDialysisAccessCheck));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errPreAcc ? 'true' : null" [class]="fieldCls(inputCls, errPreAcc)" [ngModel]="form().preDialysisAccessCheck" (ngModelChange)="setField('preDialysisAccessCheck', $event)" placeholder="Clean, dry, no erythema / swelling / discharge" />
+                @if (errPreAcc) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Pain score / site / onset
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().painScoreSiteOnset" (ngModelChange)="setField('painScoreSiteOnset', $event)" placeholder="e.g. 0/10, no acute pain" />
+                @let errPain = showError(isBlank(form().painScoreSiteOnset));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errPain ? 'true' : null" [class]="fieldCls(inputCls, errPain)" [ngModel]="form().painScoreSiteOnset" (ngModelChange)="setField('painScoreSiteOnset', $event)" placeholder="e.g. 0/10, no acute pain" />
+                @if (errPain) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Symptoms before session
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().symptoms" (ngModelChange)="setField('symptoms', $event)" placeholder="Dyspnoea, oedema, fever, nausea or None" />
+                @let errSymp = showError(isBlank(form().symptoms));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errSymp ? 'true' : null" [class]="fieldCls(inputCls, errSymp)" [ngModel]="form().symptoms" (ngModelChange)="setField('symptoms', $event)" placeholder="Dyspnoea, oedema, fever, nausea or None" />
+                @if (errSymp) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Abnormal labs flagged (Nurse review)
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().abnormalLabs" (ngModelChange)="setField('abnormalLabs', $event)" placeholder="e.g. K+ 5.8, Hb 8.2 or None" />
+                @let errAbnLabs = showError(isBlank(form().abnormalLabs));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errAbnLabs ? 'true' : null" [class]="fieldCls(inputCls, errAbnLabs)" [ngModel]="form().abnormalLabs" (ngModelChange)="setField('abnormalLabs', $event)" placeholder="e.g. K+ 5.8, Hb 8.2 or None" />
+                @if (errAbnLabs) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Pending infection screen
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().pendingInfectionScreen" (ngModelChange)="setField('pendingInfectionScreen', $event)" placeholder="e.g. Quarterly Anti-HCV RNA, or Nil" />
+                @let errPendScreen = showError(isBlank(form().pendingInfectionScreen));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errPendScreen ? 'true' : null" [class]="fieldCls(inputCls, errPendScreen)" [ngModel]="form().pendingInfectionScreen" (ngModelChange)="setField('pendingInfectionScreen', $event)" placeholder="e.g. Quarterly Anti-HCV RNA, or Nil" />
+                @if (errPendScreen) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <div class="grid gap-4 sm:grid-cols-2">
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Next screening due date
-                  <input type="date" [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().nextDueDate" (ngModelChange)="setField('nextDueDate', $event)" />
+                  @let errNextDue = showError(isBlank(form().nextDueDate));
+                  <input type="date" [disabled]="isFrozen()" [attr.data-invalid]="errNextDue ? 'true' : null" [class]="fieldCls(inputCls, errNextDue)" [ngModel]="form().nextDueDate" (ngModelChange)="setField('nextDueDate', $event)" />
+                  @if (errNextDue) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   HICC follow-up due
-                  <input type="date" [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().hiccFollowUpDue" (ngModelChange)="setField('hiccFollowUpDue', $event)" />
+                  @let errHiccDue = showError(isBlank(form().hiccFollowUpDue));
+                  <input type="date" [disabled]="isFrozen()" [attr.data-invalid]="errHiccDue ? 'true' : null" [class]="fieldCls(inputCls, errHiccDue)" [ngModel]="form().hiccFollowUpDue" (ngModelChange)="setField('hiccFollowUpDue', $event)" />
+                  @if (errHiccDue) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
               </div>
             </div>
@@ -835,8 +956,14 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h5 class="text-sm font-semibold text-slate-900">Intradialytic observations and machine response</h5>
                 @if (!isFrozen()) {
-                  <button type="button" [class]="btnCls" (click)="addIntradialyticRow()">
-                    <app-icon name="plus" className="h-4 w-4" />Add Reading
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addIntradialyticRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
                   </button>
                 }
               </div>
@@ -856,15 +983,44 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (row of form().intradialyticRows; track $index; let i = $index) {
-                      <tr class="border-t border-slate-100">
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.time" (ngModelChange)="updateRow('intradialyticRows', i, 'time', $event)" placeholder="07:30 AM" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.bp" (ngModelChange)="updateRow('intradialyticRows', i, 'bp', $event)" placeholder="126/80" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.pr" (ngModelChange)="updateRow('intradialyticRows', i, 'pr', $event)" placeholder="78" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.rr" (ngModelChange)="updateRow('intradialyticRows', i, 'rr', $event)" placeholder="18" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.spo2" (ngModelChange)="updateRow('intradialyticRows', i, 'spo2', $event)" placeholder="98%" /></td>
+                      @let errIrTime = showError(isBlank(row.time));
+                      @let errIrBp = showError(isBlank(row.bp));
+                      @let errIrPr = showError(isBlank(row.pr));
+                      @let errIrRr = showError(isBlank(row.rr));
+                      @let errIrSpo2 = showError(isBlank(row.spo2));
+                      <tr class="border-t border-slate-100 align-top">
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errIrTime ? 'true' : null" [class]="fieldCls(cellCls, errIrTime)" [ngModel]="row.time" (ngModelChange)="updateRow('intradialyticRows', i, 'time', $event)" placeholder="07:30 AM" />
+                          @if (errIrTime) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errIrBp ? 'true' : null" [class]="fieldCls(cellCls, errIrBp)" [ngModel]="row.bp" (ngModelChange)="updateRow('intradialyticRows', i, 'bp', $event)" placeholder="126/80" />
+                          @if (errIrBp) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errIrPr ? 'true' : null" [class]="fieldCls(cellCls, errIrPr)" [ngModel]="row.pr" (ngModelChange)="updateRow('intradialyticRows', i, 'pr', $event)" placeholder="78" />
+                          @if (errIrPr) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errIrRr ? 'true' : null" [class]="fieldCls(cellCls, errIrRr)" [ngModel]="row.rr" (ngModelChange)="updateRow('intradialyticRows', i, 'rr', $event)" placeholder="18" />
+                          @if (errIrRr) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errIrSpo2 ? 'true' : null" [class]="fieldCls(cellCls, errIrSpo2)" [ngModel]="row.spo2" (ngModelChange)="updateRow('intradialyticRows', i, 'spo2', $event)" placeholder="98%" />
+                          @if (errIrSpo2) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
                         @if (!isFrozen()) {
                           <td class="p-2 text-center">
-                            <button type="button" class="text-xs font-semibold text-red-700 hover:underline cursor-pointer" (click)="removeRow('intradialyticRows', i)">Remove</button>
+                            <button
+                              type="button"
+                              [disabled]="form().intradialyticRows.length <= 1"
+                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                              title="Remove row"
+                              aria-label="Remove row"
+                              (click)="removeRow('intradialyticRows', i)"
+                            >
+                              <app-icon name="minus" className="h-4 w-4" />
+                            </button>
                           </td>
                         }
                       </tr>
@@ -879,8 +1035,14 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h5 class="text-sm font-semibold text-slate-900">Medications, Fluids &amp; Blood Products Administered</h5>
                 @if (!isFrozen()) {
-                  <button type="button" [class]="btnCls" (click)="addMedicationRow()">
-                    <app-icon name="plus" className="h-4 w-4" />Add Entry
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addMedicationRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
                   </button>
                 }
               </div>
@@ -899,14 +1061,39 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (row of form().medicationRows; track $index; let i = $index) {
-                      <tr class="border-t border-slate-100">
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.time" (ngModelChange)="updateRow('medicationRows', i, 'time', $event)" placeholder="08:00 AM" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.medicineDose" (ngModelChange)="updateRow('medicationRows', i, 'medicineDose', $event)" placeholder="Heparin 2500 IU / NS 100 mL" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.routeOrderRef" (ngModelChange)="updateRow('medicationRows', i, 'routeOrderRef', $event)" placeholder="IV bolus / ORD-12" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.administeredBy" (ngModelChange)="updateRow('medicationRows', i, 'administeredBy', $event)" placeholder="Anjali Devi" /></td>
+                      @let errMedTime = showError(isBlank(row.time));
+                      @let errMedDose = showError(isBlank(row.medicineDose));
+                      @let errMedRoute = showError(isBlank(row.routeOrderRef));
+                      @let errMedBy = showError(isBlank(row.administeredBy));
+                      <tr class="border-t border-slate-100 align-top">
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errMedTime ? 'true' : null" [class]="fieldCls(cellCls, errMedTime)" [ngModel]="row.time" (ngModelChange)="updateRow('medicationRows', i, 'time', $event)" placeholder="08:00 AM" />
+                          @if (errMedTime) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errMedDose ? 'true' : null" [class]="fieldCls(cellCls, errMedDose)" [ngModel]="row.medicineDose" (ngModelChange)="updateRow('medicationRows', i, 'medicineDose', $event)" placeholder="Heparin 2500 IU / NS 100 mL" />
+                          @if (errMedDose) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errMedRoute ? 'true' : null" [class]="fieldCls(cellCls, errMedRoute)" [ngModel]="row.routeOrderRef" (ngModelChange)="updateRow('medicationRows', i, 'routeOrderRef', $event)" placeholder="IV bolus / ORD-12" />
+                          @if (errMedRoute) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errMedBy ? 'true' : null" [class]="fieldCls(cellCls, errMedBy)" [ngModel]="row.administeredBy" (ngModelChange)="updateRow('medicationRows', i, 'administeredBy', $event)" placeholder="Anjali Devi" />
+                          @if (errMedBy) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
                         @if (!isFrozen()) {
                           <td class="p-2 text-center">
-                            <button type="button" class="text-xs font-semibold text-red-700 hover:underline cursor-pointer" (click)="removeRow('medicationRows', i)">Remove</button>
+                            <button
+                              type="button"
+                              [disabled]="form().medicationRows.length <= 1"
+                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                              title="Remove row"
+                              aria-label="Remove row"
+                              (click)="removeRow('medicationRows', i)"
+                            >
+                              <app-icon name="minus" className="h-4 w-4" />
+                            </button>
                           </td>
                         }
                       </tr>
@@ -921,8 +1108,14 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h5 class="text-sm font-semibold text-slate-900">Complication and escalation record</h5>
                 @if (!isFrozen()) {
-                  <button type="button" [class]="btnCls" (click)="addComplicationRow()">
-                    <app-icon name="plus" className="h-4 w-4" />Add Entry
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addComplicationRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
                   </button>
                 }
               </div>
@@ -940,13 +1133,34 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (row of form().complicationRows; track $index; let i = $index) {
-                      <tr class="border-t border-slate-100">
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.eventTime" (ngModelChange)="updateRow('complicationRows', i, 'eventTime', $event)" placeholder="Event & time or Nil" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.responseContactTime" (ngModelChange)="updateRow('complicationRows', i, 'responseContactTime', $event)" placeholder="Nursing action & doctor notified time" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.doctorInstructionOutcome" (ngModelChange)="updateRow('complicationRows', i, 'doctorInstructionOutcome', $event)" placeholder="Instruction & patient outcome" /></td>
+                      @let errCompEvt = showError(isBlank(row.eventTime));
+                      @let errCompResp = showError(isBlank(row.responseContactTime));
+                      @let errCompDoc = showError(isBlank(row.doctorInstructionOutcome));
+                      <tr class="border-t border-slate-100 align-top">
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCompEvt ? 'true' : null" [class]="fieldCls(cellCls, errCompEvt)" [ngModel]="row.eventTime" (ngModelChange)="updateRow('complicationRows', i, 'eventTime', $event)" placeholder="Event & time or Nil" />
+                          @if (errCompEvt) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCompResp ? 'true' : null" [class]="fieldCls(cellCls, errCompResp)" [ngModel]="row.responseContactTime" (ngModelChange)="updateRow('complicationRows', i, 'responseContactTime', $event)" placeholder="Nursing action & doctor notified time" />
+                          @if (errCompResp) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCompDoc ? 'true' : null" [class]="fieldCls(cellCls, errCompDoc)" [ngModel]="row.doctorInstructionOutcome" (ngModelChange)="updateRow('complicationRows', i, 'doctorInstructionOutcome', $event)" placeholder="Instruction & patient outcome" />
+                          @if (errCompDoc) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
                         @if (!isFrozen()) {
                           <td class="p-2 text-center">
-                            <button type="button" class="text-xs font-semibold text-red-700 hover:underline cursor-pointer" (click)="removeRow('complicationRows', i)">Remove</button>
+                            <button
+                              type="button"
+                              [disabled]="form().complicationRows.length <= 1"
+                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                              title="Remove row"
+                              aria-label="Remove row"
+                              (click)="removeRow('complicationRows', i)"
+                            >
+                              <app-icon name="minus" className="h-4 w-4" />
+                            </button>
                           </td>
                         }
                       </tr>
@@ -974,22 +1188,30 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 HD finished (time)
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().hdFinished" (ngModelChange)="setField('hdFinished', $event)" placeholder="e.g. 11:00 AM" />
+                @let errHdFin = showError(isBlank(form().hdFinished));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errHdFin ? 'true' : null" [class]="fieldCls(inputCls, errHdFin)" [ngModel]="form().hdFinished" (ngModelChange)="setField('hdFinished', $event)" placeholder="e.g. 11:00 AM" />
+                @if (errHdFin) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Actual duration
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().actualDuration" (ngModelChange)="setField('actualDuration', $event)" placeholder="e.g. 4 hrs 00 min" />
+                @let errActDur = showError(isBlank(form().actualDuration));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errActDur ? 'true' : null" [class]="fieldCls(inputCls, errActDur)" [ngModel]="form().actualDuration" (ngModelChange)="setField('actualDuration', $event)" placeholder="e.g. 4 hrs 00 min" />
+                @if (errActDur) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Post weight (kg)
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().postWeight" (ngModelChange)="setField('postWeight', $event)" placeholder="e.g. 64.8" />
+                @let errPostWt = showError(isBlank(form().postWeight));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errPostWt ? 'true' : null" [class]="fieldCls(inputCls, errPostWt)" [ngModel]="form().postWeight" (ngModelChange)="setField('postWeight', $event)" placeholder="e.g. 64.8" />
+                @if (errPostWt) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 UF target vs achieved
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().ufTargetVsAchieved" (ngModelChange)="setField('ufTargetVsAchieved', $event)" placeholder="e.g. 2.5 L / 2.4 L" />
+                @let errUf = showError(isBlank(form().ufTargetVsAchieved));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errUf ? 'true' : null" [class]="fieldCls(inputCls, errUf)" [ngModel]="form().ufTargetVsAchieved" (ngModelChange)="setField('ufTargetVsAchieved', $event)" placeholder="e.g. 2.5 L / 2.4 L" />
+                @if (errUf) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
             </div>
 
@@ -999,23 +1221,33 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-5">
                 <label class="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
                   Post BP (mmHg)
-                  <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="form().postBp" (ngModelChange)="setField('postBp', $event)" placeholder="124/78" />
+                  @let errPostBp = showError(isBlank(form().postBp));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPostBp ? 'true' : null" [class]="fieldCls(cellCls, errPostBp)" [ngModel]="form().postBp" (ngModelChange)="setField('postBp', $event)" placeholder="124/78" />
+                  @if (errPostBp) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
                 <label class="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
                   Post PR (/min)
-                  <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="form().postPr" (ngModelChange)="setField('postPr', $event)" placeholder="76" />
+                  @let errPostPr = showError(isBlank(form().postPr));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPostPr ? 'true' : null" [class]="fieldCls(cellCls, errPostPr)" [ngModel]="form().postPr" (ngModelChange)="setField('postPr', $event)" placeholder="76" />
+                  @if (errPostPr) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
                 <label class="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
                   Temp (°C / °F)
-                  <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="form().postTemp" (ngModelChange)="setField('postTemp', $event)" placeholder="36.8°C" />
+                  @let errPostTemp = showError(isBlank(form().postTemp));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPostTemp ? 'true' : null" [class]="fieldCls(cellCls, errPostTemp)" [ngModel]="form().postTemp" (ngModelChange)="setField('postTemp', $event)" placeholder="36.8°C" />
+                  @if (errPostTemp) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
                 <label class="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
                   RR (/min)
-                  <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="form().postRr" (ngModelChange)="setField('postRr', $event)" placeholder="18" />
+                  @let errPostRr = showError(isBlank(form().postRr));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPostRr ? 'true' : null" [class]="fieldCls(cellCls, errPostRr)" [ngModel]="form().postRr" (ngModelChange)="setField('postRr', $event)" placeholder="18" />
+                  @if (errPostRr) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
                 <label class="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
                   SpO₂ (%)
-                  <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="form().postSpo2" (ngModelChange)="setField('postSpo2', $event)" placeholder="99%" />
+                  @let errPostSpo2 = showError(isBlank(form().postSpo2));
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPostSpo2 ? 'true' : null" [class]="fieldCls(cellCls, errPostSpo2)" [ngModel]="form().postSpo2" (ngModelChange)="setField('postSpo2', $event)" placeholder="99%" />
+                  @if (errPostSpo2) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
               </div>
             </div>
@@ -1023,57 +1255,73 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             <div class="grid gap-4 md:grid-cols-2">
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Access haemostasis / bleeding / site status
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().accessHaemostasis" (ngModelChange)="setField('accessHaemostasis', $event)" placeholder="Haemostasis achieved, thrill present, dressing dry" />
+                @let errAccHaem = showError(isBlank(form().accessHaemostasis));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errAccHaem ? 'true' : null" [class]="fieldCls(inputCls, errAccHaem)" [ngModel]="form().accessHaemostasis" (ngModelChange)="setField('accessHaemostasis', $event)" placeholder="Haemostasis achieved, thrill present, dressing dry" />
+                @if (errAccHaem) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Individualised discharge decision
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().dischargeDecision" (ngModelChange)="setField('dischargeDecision', $event)" placeholder="Discharged to home / Returned to ward" />
+                @let errDisDec = showError(isBlank(form().dischargeDecision));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errDisDec ? 'true' : null" [class]="fieldCls(inputCls, errDisDec)" [ngModel]="form().dischargeDecision" (ngModelChange)="setField('dischargeDecision', $event)" placeholder="Discharged to home / Returned to ward" />
+                @if (errDisDec) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Intradialytic complication resolved if any
-                <select [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().complicationResolved" (ngModelChange)="setField('complicationResolved', $event)">
+                @let errCompRes = showError(isBlank(form().complicationResolved));
+                <select [disabled]="isFrozen()" [attr.data-invalid]="errCompRes ? 'true' : null" [class]="fieldCls(inputCls, errCompRes)" [ngModel]="form().complicationResolved" (ngModelChange)="setField('complicationResolved', $event)">
                   <option value="">Select</option>
                   <option value="Y">Yes</option>
                   <option value="N">No</option>
                   <option value="NA">NA (None occurred)</option>
                 </select>
+                @if (errCompRes) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <div class="grid gap-4 sm:grid-cols-2">
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Medical review required?
-                  <select [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().medicalReviewRequired" (ngModelChange)="setField('medicalReviewRequired', $event)">
+                  @let errMedRev = showError(isBlank(form().medicalReviewRequired));
+                  <select [disabled]="isFrozen()" [attr.data-invalid]="errMedRev ? 'true' : null" [class]="fieldCls(inputCls, errMedRev)" [ngModel]="form().medicalReviewRequired" (ngModelChange)="setField('medicalReviewRequired', $event)">
                     <option value="">Select</option>
                     <option value="Y">Yes</option>
                     <option value="N">No</option>
                   </select>
+                  @if (errMedRev) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                   Clinically stable
-                  <select [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().clinicallyStable" (ngModelChange)="setField('clinicallyStable', $event)">
+                  @let errStable = showError(isBlank(form().clinicallyStable));
+                  <select [disabled]="isFrozen()" [attr.data-invalid]="errStable ? 'true' : null" [class]="fieldCls(inputCls, errStable)" [ngModel]="form().clinicallyStable" (ngModelChange)="setField('clinicallyStable', $event)">
                     <option value="">Select</option>
                     <option value="Y">Yes</option>
                     <option value="N">No</option>
                   </select>
+                  @if (errStable) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
               </div>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Pending tests
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().postPendingTests" (ngModelChange)="setField('postPendingTests', $event)" placeholder="Pending post-HD labs or Nil" />
+                @let errPostTests = showError(isBlank(form().postPendingTests));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errPostTests ? 'true' : null" [class]="fieldCls(inputCls, errPostTests)" [ngModel]="form().postPendingTests" (ngModelChange)="setField('postPendingTests', $event)" placeholder="Pending post-HD labs or Nil" />
+                @if (errPostTests) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Next HD date/time / transport instructions
-                <input [disabled]="isFrozen()" [class]="inputCls" [ngModel]="form().nextHdInstructions" (ngModelChange)="setField('nextHdInstructions', $event)" placeholder="Next slot, wheelchair / ambulance if needed" />
+                @let errNextHd = showError(isBlank(form().nextHdInstructions));
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errNextHd ? 'true' : null" [class]="fieldCls(inputCls, errNextHd)" [ngModel]="form().nextHdInstructions" (ngModelChange)="setField('nextHdInstructions', $event)" placeholder="Next slot, wheelchair / ambulance if needed" />
+                @if (errNextHd) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700 md:col-span-2">
                 Patient / caregiver advice and return precautions
-                <textarea [disabled]="isFrozen()" [class]="inputCls + ' min-h-20 py-2.5'" [ngModel]="form().patientAdvice" (ngModelChange)="setField('patientAdvice', $event)" placeholder="Fluid restriction, AVF care, bleeding/fever emergency return advice"></textarea>
+                @let errAdvice = showError(isBlank(form().patientAdvice));
+                <textarea [disabled]="isFrozen()" [attr.data-invalid]="errAdvice ? 'true' : null" [class]="fieldCls(inputCls + ' min-h-20 py-2.5', errAdvice)" [ngModel]="form().patientAdvice" (ngModelChange)="setField('patientAdvice', $event)" placeholder="Fluid restriction, AVF care, bleeding/fever emergency return advice"></textarea>
+                @if (errAdvice) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
             </div>
 
@@ -1091,10 +1339,12 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (crit of form().dischargeCriteria; track crit.key; let i = $index) {
-                      <tr class="border-t border-slate-100">
+                      @let errCritMet = showError(isBlank(crit.met));
+                      @let errCritAct = showError(isBlank(crit.actuals));
+                      <tr class="border-t border-slate-100 align-top">
                         <td class="px-3 py-2.5 font-medium text-slate-800">{{ crit.label }}</td>
-                        <td class="px-3 py-2">
-                          <div class="flex gap-3">
+                        <td class="px-3 py-2" [attr.data-invalid]="errCritMet ? 'true' : null">
+                          <div [class]="'flex gap-3 rounded-lg px-1.5 py-1 ' + (errCritMet ? 'border border-red-500 bg-red-50' : '')">
                             @for (opt of ['Yes', 'No']; track opt) {
                               <label class="flex items-center gap-1.5 text-sm cursor-pointer">
                                 <input
@@ -1109,9 +1359,11 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                               </label>
                             }
                           </div>
+                          @if (errCritMet) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                         <td class="p-2">
-                          <input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="crit.actuals" (ngModelChange)="updateRow('dischargeCriteria', i, 'actuals', $event)" placeholder="Recorded reading / status" />
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCritAct ? 'true' : null" [class]="fieldCls(cellCls, errCritAct)" [ngModel]="crit.actuals" (ngModelChange)="updateRow('dischargeCriteria', i, 'actuals', $event)" placeholder="Recorded reading / status" />
+                          @if (errCritAct) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
                       </tr>
                     }
@@ -1143,8 +1395,14 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   <p class="text-xs text-slate-600">Table must be filled every month — record "Nil" if no sessions were missed.</p>
                 </div>
                 @if (!isFrozen()) {
-                  <button type="button" [class]="btnCls" (click)="addDeviationRow()">
-                    <app-icon name="plus" className="h-4 w-4" />Add Row
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addDeviationRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
                   </button>
                 }
               </div>
@@ -1163,14 +1421,39 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (row of form().attendanceDeviations; track $index; let i = $index) {
-                      <tr class="border-t border-slate-100">
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.scheduledDateTime" (ngModelChange)="updateRow('attendanceDeviations', i, 'scheduledDateTime', $event)" placeholder="Date / time or Nil" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.attendanceSession" (ngModelChange)="updateRow('attendanceDeviations', i, 'attendanceSession', $event)" placeholder="Attended / Missed" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.reasonContacted" (ngModelChange)="updateRow('attendanceDeviations', i, 'reasonContacted', $event)" placeholder="Reason & call log" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.medicalDecisionDate" (ngModelChange)="updateRow('attendanceDeviations', i, 'medicalDecisionDate', $event)" placeholder="Rescheduled date / advice" /></td>
+                      @let errDevDate = showError(isBlank(row.scheduledDateTime));
+                      @let errDevAtt = showError(isBlank(row.attendanceSession));
+                      @let errDevReason = showError(isBlank(row.reasonContacted));
+                      @let errDevDec = showError(isBlank(row.medicalDecisionDate));
+                      <tr class="border-t border-slate-100 align-top">
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errDevDate ? 'true' : null" [class]="fieldCls(cellCls, errDevDate)" [ngModel]="row.scheduledDateTime" (ngModelChange)="updateRow('attendanceDeviations', i, 'scheduledDateTime', $event)" placeholder="Date / time or Nil" />
+                          @if (errDevDate) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errDevAtt ? 'true' : null" [class]="fieldCls(cellCls, errDevAtt)" [ngModel]="row.attendanceSession" (ngModelChange)="updateRow('attendanceDeviations', i, 'attendanceSession', $event)" placeholder="Attended / Missed" />
+                          @if (errDevAtt) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errDevReason ? 'true' : null" [class]="fieldCls(cellCls, errDevReason)" [ngModel]="row.reasonContacted" (ngModelChange)="updateRow('attendanceDeviations', i, 'reasonContacted', $event)" placeholder="Reason & call log" />
+                          @if (errDevReason) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errDevDec ? 'true' : null" [class]="fieldCls(cellCls, errDevDec)" [ngModel]="row.medicalDecisionDate" (ngModelChange)="updateRow('attendanceDeviations', i, 'medicalDecisionDate', $event)" placeholder="Rescheduled date / advice" />
+                          @if (errDevDec) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
                         @if (!isFrozen()) {
                           <td class="p-2 text-center">
-                            <button type="button" class="text-xs font-semibold text-red-700 hover:underline cursor-pointer" (click)="removeRow('attendanceDeviations', i)">Remove</button>
+                            <button
+                              type="button"
+                              [disabled]="form().attendanceDeviations.length <= 1"
+                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                              title="Remove row"
+                              aria-label="Remove row"
+                              (click)="removeRow('attendanceDeviations', i)"
+                            >
+                              <app-icon name="minus" className="h-4 w-4" />
+                            </button>
                           </td>
                         }
                       </tr>
@@ -1188,8 +1471,14 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   <p class="text-xs text-slate-600">Confidential HICC investigation remains separate.</p>
                 </div>
                 @if (!isFrozen()) {
-                  <button type="button" [class]="btnCls" (click)="addCapaRow()">
-                    <app-icon name="plus" className="h-4 w-4" />Add Row
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addCapaRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
                   </button>
                 }
               </div>
@@ -1208,14 +1497,39 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   </thead>
                   <tbody>
                     @for (row of form().capaLinkage; track $index; let i = $index) {
-                      <tr class="border-t border-slate-100">
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.reference" (ngModelChange)="updateRow('capaLinkage', i, 'reference', $event)" placeholder="CAPA ref or NA" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.actionDueDate" (ngModelChange)="updateRow('capaLinkage', i, 'actionDueDate', $event)" placeholder="Action & due date" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.owner" (ngModelChange)="updateRow('capaLinkage', i, 'owner', $event)" placeholder="Nurse" /></td>
-                        <td class="p-2"><input [disabled]="isFrozen()" [class]="cellCls" [ngModel]="row.closureEvidence" (ngModelChange)="updateRow('capaLinkage', i, 'closureEvidence', $event)" placeholder="Verification summary" /></td>
+                      @let errCapaRef = showError(isBlank(row.reference));
+                      @let errCapaAct = showError(isBlank(row.actionDueDate));
+                      @let errCapaOwn = showError(isBlank(row.owner));
+                      @let errCapaEv = showError(isBlank(row.closureEvidence));
+                      <tr class="border-t border-slate-100 align-top">
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCapaRef ? 'true' : null" [class]="fieldCls(cellCls, errCapaRef)" [ngModel]="row.reference" (ngModelChange)="updateRow('capaLinkage', i, 'reference', $event)" placeholder="CAPA ref or NA" />
+                          @if (errCapaRef) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCapaAct ? 'true' : null" [class]="fieldCls(cellCls, errCapaAct)" [ngModel]="row.actionDueDate" (ngModelChange)="updateRow('capaLinkage', i, 'actionDueDate', $event)" placeholder="Action & due date" />
+                          @if (errCapaAct) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCapaOwn ? 'true' : null" [class]="fieldCls(cellCls, errCapaOwn)" [ngModel]="row.owner" (ngModelChange)="updateRow('capaLinkage', i, 'owner', $event)" placeholder="Nurse" />
+                          @if (errCapaOwn) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
+                        <td class="p-2">
+                          <input [disabled]="isFrozen()" [attr.data-invalid]="errCapaEv ? 'true' : null" [class]="fieldCls(cellCls, errCapaEv)" [ngModel]="row.closureEvidence" (ngModelChange)="updateRow('capaLinkage', i, 'closureEvidence', $event)" placeholder="Verification summary" />
+                          @if (errCapaEv) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
+                        </td>
                         @if (!isFrozen()) {
                           <td class="p-2 text-center">
-                            <button type="button" class="text-xs font-semibold text-red-700 hover:underline cursor-pointer" (click)="removeRow('capaLinkage', i)">Remove</button>
+                            <button
+                              type="button"
+                              [disabled]="form().capaLinkage.length <= 1"
+                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                              title="Remove row"
+                              aria-label="Remove row"
+                              (click)="removeRow('capaLinkage', i)"
+                            >
+                              <app-icon name="minus" className="h-4 w-4" />
+                            </button>
                           </td>
                         }
                       </tr>
@@ -1228,22 +1542,17 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
         </section>
       }
 
-      <!-- Bottom Save / Submit Bar (only below the form) -->
-      @if (!isFrozen()) {
-        <section [class]="panelCls + ' flex flex-wrap items-center justify-between gap-3 p-4'">
-          <p class="text-xs text-slate-600">
-            Save to continue editing later. Submitting locks this form permanently.
-          </p>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" [class]="btnCls" (click)="saveDraft()">
-              <app-icon name="check" className="h-4 w-4" />Save
-            </button>
-            <button type="button" [class]="greenCls" (click)="confirmSubmitOpen.set(true)">
-              <app-icon name="lock" className="h-4 w-4" />Submit
-            </button>
-          </div>
-        </section>
-      }
+      <!-- Step Navigation / Save / Submit Bar -->
+      <app-form-step-bar
+        [isFirst]="isFirstStep()"
+        [isLast]="isLastStep()"
+        [frozen]="isFrozen()"
+        (previous)="previousStep()"
+        (nextFrozen)="nextFrozenStep()"
+        (saveDraft)="saveDraft()"
+        (saveAndProceed)="saveAndProceed()"
+        (submitForm)="requestSubmit()"
+      />
 
       <!-- Submit Confirmation Dialog -->
       @if (confirmSubmitOpen() && !isFrozen()) {
@@ -1270,25 +1579,73 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
 })
 export class NursePatientFormComponent {
   private readonly state = inject(DialysisStateService);
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
   readonly patient = input.required<ClinicalRecord>();
   readonly machines = input.required<Machine[]>();
   readonly bookings = input.required<Booking[]>();
   readonly nurseName = input<string>('Anjali Devi');
 
   readonly saveForm = output<NurseFormData>();
-  readonly openVitals = output<void>();
 
-  readonly activeSection = signal<'all' | SectionId>('all');
+  readonly currentVitals = computed(
+    () => this.state.clinicalRecords().find(r => r.id === this.patient().id)?.vitals || this.patient().vitals
+  );
+
+  @HostListener('window:focus')
+  onWindowFocus(): void {
+    this.state.syncClinicalFromStorage();
+  }
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      this.state.syncClinicalFromStorage();
+    }
+  }
+
+  @HostListener('window:storage', ['$event'])
+  onStorage(event: StorageEvent): void {
+    if (event.key === 'tsr-clinical-chain-v2') {
+      this.state.syncClinicalFromStorage();
+    }
+  }
+
+  openVitalsInNewTab(): void {
+    if (typeof window === 'undefined') return;
+    const p = this.patient();
+    const url = new URL(window.location.href);
+    url.searchParams.set('patient', p.id);
+    if (p.uhid) {
+      url.searchParams.set('uhid', p.uhid);
+    } else {
+      url.searchParams.delete('uhid');
+    }
+    const sessionKey = p.sessionId || p.schedule;
+    if (sessionKey) {
+      url.searchParams.set('session', sessionKey);
+    } else {
+      url.searchParams.delete('session');
+    }
+    url.searchParams.set('tab', 'vitals');
+    url.searchParams.set('view', this.state.view());
+    window.open(url.toString(), '_blank', 'noopener,noreferrer');
+  }
+
+  readonly activeSection = signal<SectionId>('autofetch');
   readonly confirmSubmitOpen = signal(false);
   readonly flagEditorOpen = signal(false);
   readonly flagDraftComment = signal('');
   readonly statusMessage = signal('');
+  readonly statusError = signal(false);
+  readonly validationTriggered = signal(false);
   readonly form = signal<NurseFormData>(this.emptyForm());
 
   readonly sections = SECTION_META;
   readonly accessSides: ('Right' | 'Left')[] = ['Right', 'Left'];
   readonly flagSuggestions = ['Post-HD weight & UF', 'AVF creation date', 'Intradialytic readings', 'E2 deviation check', 'Discharge criteria'];
   readonly btnCls = BTN_CLS;
+  readonly iconAddBtnCls = ICON_ADD_BTN_CLS;
+  readonly iconRemoveBtnCls = ICON_REMOVE_BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;
   readonly greenCls = GREEN_CLS;
   readonly inputCls = INPUT_CLS;
@@ -1299,6 +1656,10 @@ export class NursePatientFormComponent {
     'min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-[#9c5a6e] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:bg-slate-50 disabled:text-slate-600';
 
   readonly isFrozen = computed(() => this.patient().nurseForm?.status === 'submitted' || this.form().status === 'submitted');
+  readonly currentStepIndex = computed(() => Math.max(0, this.sections.findIndex(s => s.id === this.activeSection())));
+  readonly isFirstStep = computed(() => this.currentStepIndex() === 0);
+  readonly isLastStep = computed(() => this.currentStepIndex() === this.sections.length - 1);
+  readonly maxUnlockedStep = computed(() => this.firstIncompleteIndex(this.form()));
 
   private readonly matchedProfile = computed(() => {
     const p = this.patient();
@@ -1458,12 +1819,24 @@ export class NursePatientFormComponent {
       const p = this.patient();
       const nf = p.nurseForm;
       const marker = `${p.id}|${nf?.status || ''}|${nf?.lastSavedAt || ''}|${nf?.submittedAt || ''}|${nf?.flagged ? '1' : '0'}|${nf?.flaggedAt || ''}`;
-      if (this.lastPatientId !== p.id || this.lastSavedMarker !== marker) {
+      const isNewPatient = this.lastPatientId !== p.id;
+      if (isNewPatient || this.lastSavedMarker !== marker) {
         this.lastPatientId = p.id;
         this.lastSavedMarker = marker;
-        this.form.set(buildInitialForm(p, this.previousDialysisType()));
+        const initial = buildInitialForm(p, this.previousDialysisType());
+        this.form.set(initial);
         this.statusMessage.set('');
+        this.statusError.set(false);
         this.flagEditorOpen.set(false);
+        if (isNewPatient) {
+          this.validationTriggered.set(false);
+          if (nf?.status === 'submitted' || !nf?.lastSavedAt) {
+            this.activeSection.set('autofetch');
+          } else {
+            const firstIdx = this.firstIncompleteIndex(initial);
+            this.activeSection.set(this.sections[firstIdx].id);
+          }
+        }
       }
     });
   }
@@ -1530,8 +1903,194 @@ export class NursePatientFormComponent {
   }
 
   showSection(id: SectionId): boolean {
-    const sel = this.activeSection();
-    return sel === 'all' || sel === id;
+    return this.activeSection() === id;
+  }
+
+  isBlank(val: unknown): boolean {
+    return isBlankValue(val);
+  }
+
+  showError(missing: boolean): boolean {
+    return !this.isFrozen() && this.validationTriggered() && missing;
+  }
+
+  fieldCls(base: string, hasError: boolean): string {
+    return hasError ? `${base}${INVALID_FIELD_CLS}` : base;
+  }
+
+  private isStepValid(f: NurseFormData, stepId: SectionId): boolean {
+    switch (stepId) {
+      case 'autofetch':
+        return true;
+      case 'baseline':
+        return !(
+          (!this.previousDialysisType() && isBlankValue(f.dialysisType)) ||
+          isBlankValue(f.firstDialysisDate) ||
+          isBlankValue(f.referringFacility) ||
+          isBlankValue(f.primaryRenalDiagnosis) ||
+          isBlankValue(f.ckdStage) ||
+          isBlankValue(f.comorbidities) ||
+          isBlankValue(f.otherComorbidities) ||
+          isBlankValue(f.allergies) ||
+          isBlankValue(f.residualUrineOutput) ||
+          isBlankValue(f.mobilityFallRisk) ||
+          isBlankValue(f.nutritionConcerns) ||
+          isBlankValue(f.transplantHistory) ||
+          isBlankValue(f.pdHistory)
+        );
+      case 'exposure':
+        return (
+          f.outsideDialysis.every(
+            r => !isBlankValue(r.centre) && !isBlankValue(r.dates) && !isBlankValue(r.sessions) && !isBlankValue(r.access) && !isBlankValue(r.recordAvailable)
+          ) &&
+          f.exposureHistory.every(r => !isBlankValue(r.dateFacility) && !isBlankValue(r.source)) &&
+          !isBlankValue(f.accessType) &&
+          !isBlankValue(f.accessSide) &&
+          !isBlankValue(f.anatomicalSite) &&
+          !isBlankValue(f.accessCreationDate) &&
+          !isBlankValue(f.lastAccessAssessmentDate) &&
+          !isBlankValue(f.accessThrillBruit) &&
+          !isBlankValue(f.priorAccessEvents)
+        );
+      case 'predialysis':
+        return !(
+          isBlankValue(f.senderName) ||
+          isBlankValue(f.senderRelation) ||
+          isBlankValue(f.senderContact) ||
+          isBlankValue(f.preDialysisAccessCheck) ||
+          isBlankValue(f.painScoreSiteOnset) ||
+          isBlankValue(f.symptoms) ||
+          isBlankValue(f.abnormalLabs) ||
+          isBlankValue(f.pendingInfectionScreen) ||
+          isBlankValue(f.nextDueDate) ||
+          isBlankValue(f.hiccFollowUpDue)
+        );
+      case 'intradialytic':
+        return (
+          f.intradialyticRows.every(
+            r => !isBlankValue(r.time) && !isBlankValue(r.bp) && !isBlankValue(r.pr) && !isBlankValue(r.rr) && !isBlankValue(r.spo2)
+          ) &&
+          f.medicationRows.every(
+            r => !isBlankValue(r.time) && !isBlankValue(r.medicineDose) && !isBlankValue(r.routeOrderRef) && !isBlankValue(r.administeredBy)
+          ) &&
+          f.complicationRows.every(
+            r => !isBlankValue(r.eventTime) && !isBlankValue(r.responseContactTime) && !isBlankValue(r.doctorInstructionOutcome)
+          )
+        );
+      case 'postdialysis':
+        return (
+          !isBlankValue(f.hdFinished) &&
+          !isBlankValue(f.actualDuration) &&
+          !isBlankValue(f.postWeight) &&
+          !isBlankValue(f.ufTargetVsAchieved) &&
+          !isBlankValue(f.postBp) &&
+          !isBlankValue(f.postPr) &&
+          !isBlankValue(f.postTemp) &&
+          !isBlankValue(f.postRr) &&
+          !isBlankValue(f.postSpo2) &&
+          !isBlankValue(f.accessHaemostasis) &&
+          !isBlankValue(f.dischargeDecision) &&
+          !isBlankValue(f.complicationResolved) &&
+          !isBlankValue(f.medicalReviewRequired) &&
+          !isBlankValue(f.clinicallyStable) &&
+          !isBlankValue(f.postPendingTests) &&
+          !isBlankValue(f.nextHdInstructions) &&
+          !isBlankValue(f.patientAdvice) &&
+          f.dischargeCriteria.every(c => !isBlankValue(c.met) && !isBlankValue(c.actuals))
+        );
+      case 'deviations':
+        return (
+          f.attendanceDeviations.every(
+            r => !isBlankValue(r.scheduledDateTime) && !isBlankValue(r.attendanceSession) && !isBlankValue(r.reasonContacted) && !isBlankValue(r.medicalDecisionDate)
+          ) &&
+          f.capaLinkage.every(
+            r => !isBlankValue(r.reference) && !isBlankValue(r.actionDueDate) && !isBlankValue(r.owner) && !isBlankValue(r.closureEvidence)
+          )
+        );
+    }
+  }
+
+  private firstIncompleteIndex(f: NurseFormData): number {
+    const idx = this.sections.findIndex(s => !this.isStepValid(f, s.id));
+    return idx === -1 ? this.sections.length - 1 : idx;
+  }
+
+  onSectionSelect(nextId: SectionId): void {
+    const targetIdx = this.sections.findIndex(s => s.id === nextId);
+    if (targetIdx < 0) return;
+    if (!this.isFrozen() && targetIdx > this.maxUnlockedStep()) {
+      this.validationTriggered.set(true);
+      this.statusError.set(true);
+      this.statusMessage.set('Please complete all required fields on the current step before proceeding.');
+      focusFirstInvalidField(this.hostRef.nativeElement);
+      return;
+    }
+    this.validationTriggered.set(false);
+    this.statusError.set(false);
+    this.statusMessage.set('');
+    this.activeSection.set(nextId);
+    scrollToStepTop(this.hostRef.nativeElement);
+  }
+
+  previousStep(): void {
+    const idx = this.currentStepIndex();
+    if (idx <= 0) return;
+    this.validationTriggered.set(false);
+    this.statusError.set(false);
+    this.statusMessage.set('');
+    this.activeSection.set(this.sections[idx - 1].id);
+    scrollToStepTop(this.hostRef.nativeElement);
+  }
+
+  nextFrozenStep(): void {
+    if (!this.isFrozen()) return;
+    const idx = this.currentStepIndex();
+    if (idx >= this.sections.length - 1) return;
+    this.activeSection.set(this.sections[idx + 1].id);
+    scrollToStepTop(this.hostRef.nativeElement);
+  }
+
+  saveAndProceed(): void {
+    if (this.isFrozen()) return;
+    this.validationTriggered.set(true);
+    const currentId = this.activeSection();
+    if (!this.isStepValid(this.form(), currentId)) {
+      this.statusError.set(true);
+      this.statusMessage.set('Please complete all required fields highlighted in red before proceeding.');
+      focusFirstInvalidField(this.hostRef.nativeElement);
+      return;
+    }
+    this.validationTriggered.set(false);
+    this.saveDraft(true);
+    const nextIdx = this.currentStepIndex() + 1;
+    if (nextIdx < this.sections.length) {
+      this.activeSection.set(this.sections[nextIdx].id);
+      scrollToStepTop(this.hostRef.nativeElement);
+    }
+  }
+
+  requestSubmit(): void {
+    if (this.isFrozen()) return;
+    this.validationTriggered.set(true);
+    const currentId = this.activeSection();
+    if (!this.isStepValid(this.form(), currentId)) {
+      this.statusError.set(true);
+      this.statusMessage.set('Please complete all required fields before submitting.');
+      focusFirstInvalidField(this.hostRef.nativeElement);
+      return;
+    }
+    const incompleteIdx = this.sections.findIndex(s => !this.isStepValid(this.form(), s.id));
+    if (incompleteIdx !== -1) {
+      this.activeSection.set(this.sections[incompleteIdx].id);
+      this.validationTriggered.set(true);
+      this.statusError.set(true);
+      this.statusMessage.set(`Step ${incompleteIdx + 1} has incomplete required fields. Please complete and save it before submitting.`);
+      focusFirstInvalidField(this.hostRef.nativeElement);
+      return;
+    }
+    this.validationTriggered.set(false);
+    this.statusError.set(false);
+    this.confirmSubmitOpen.set(true);
   }
 
   formatTime(iso: string): string {
@@ -1663,7 +2222,7 @@ export class NursePatientFormComponent {
     this.statusMessage.set('Flag reminder cleared.');
   }
 
-  saveDraft(): void {
+  saveDraft(silent = false): void {
     if (this.isFrozen()) return;
     const now = new Date().toISOString();
     const payload: NurseFormData = {
@@ -1674,7 +2233,8 @@ export class NursePatientFormComponent {
     this.lastSavedMarker = `${this.patient().id}|draft|${now}||${payload.flagged ? '1' : '0'}|${payload.flaggedAt || ''}`;
     this.form.set(payload);
     this.saveForm.emit(payload);
-    this.statusMessage.set('Saved. You can continue editing before submitting.');
+    this.statusError.set(false);
+    this.statusMessage.set(silent ? 'Step saved.' : 'Saved. You can continue editing before submitting.');
   }
 
   submitAndFreeze(): void {
@@ -1691,6 +2251,7 @@ export class NursePatientFormComponent {
     this.form.set(payload);
     this.confirmSubmitOpen.set(false);
     this.saveForm.emit(payload);
+    this.statusError.set(false);
     this.statusMessage.set('Form submitted and locked.');
   }
 }

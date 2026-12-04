@@ -850,7 +850,6 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
           [machines]="machines()"
           [bookings]="bookings()"
           (saveForm)="saveNurseForm($event)"
-          (openVitals)="tab.set(1)"
         />
       }
 
@@ -993,6 +992,8 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly reserve = output<{ record: ClinicalRecord; booking: BookingType }>();
   readonly back = output<void>();
 
+  readonly initialTab = input<number>(0);
+
   readonly tab = signal(0);
   readonly scheduling = signal(false);
   readonly correctedAge = signal('');
@@ -1107,6 +1108,10 @@ export class ClinicalPatientDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const startTab = this.initialTab();
+    if (startTab >= 0 && startTab < this.tabs.length) {
+      this.tab.set(startTab);
+    }
     this.syncFromPatient();
   }
 

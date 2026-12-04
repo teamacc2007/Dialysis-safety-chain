@@ -984,6 +984,8 @@ export const CLINICAL_SEEDS: ClinicalRecord[] = [
   { id: 'IP-2026-9012', name: 'Revathi Mani', age: 60, sex: 'F', blood: 'B+', status: 'Reports Uploaded', prescribed: ['Anti-HCV RNA PCR', 'HBsAg'] },
   { id: '2563-1027', name: 'A. Fathima', age: 51, sex: 'F', blood: 'AB+', status: 'Completed', pool: CLINICAL_POOLS[2], prescribed: [], note: 'Previous dialysis completed.', schedule: '25 Nov 2025 · 04:00 PM (Evening Shift) · Machine HD-19 · HBV Isolation PB' },
   { id: '2563-1024', name: 'R. Krishnan', age: 58, sex: 'M', blood: 'O+', status: 'Scheduled', pool: CLINICAL_POOLS[0], prescribed: ['HCV RNA PCR'], note: 'Clinical eligibility confirmed.', sessionId: '1024-HD04-N-281126-MR-0006', schedule: '28 Nov 2026 · 07:00 AM (Morning Shift) · Machine HD-04 (Bay FS2) · Negative Pool N' },
+  { id: '2563-4520', name: 'K. Venkatesh', age: 63, sex: 'M', blood: 'O+', status: 'Scheduled', pool: CLINICAL_POOLS[0], prescribed: MANDATORY_TESTS, criticalAlert: 'Intradialytic hypotension risk — monitor BP q15m', alertPriority: 'critical', note: 'Clinical eligibility confirmed with haemodynamic monitoring.' },
+  { id: '2563-4521', name: 'S. Anitha', age: 49, sex: 'F', blood: 'A+', status: 'Scheduled', pool: CLINICAL_POOLS[0], prescribed: MANDATORY_TESTS, criticalAlert: 'Post-AVF haematoma — no BP cuff on left arm', alertPriority: 'critical', note: 'Clinical eligibility confirmed with left-arm access precautions.' },
 ].map(row => ({
   phone: row.id === '2563-1024' ? '9876543210' : 'Not recorded',
   doctor: 'Dr. Meera Raman',
@@ -1125,6 +1127,20 @@ export function normalizeClinicalRecords(records: ClinicalRecord[]): ClinicalRec
 export function patientCriticalAlert(patient: ClinicalRecord): string {
   if (patient.criticalAlertApplicable === false) return '';
   return (patient.criticalAlert ?? CLINICAL_SEEDS.find(seed => seed.id === patient.id)?.criticalAlert ?? '').trim();
+}
+
+export const ROLE_CLINICAL_FORMS: Partial<Record<Role, { key: 'nurseForm' | 'doctorForm' | 'technicianForm'; title: string }[]>> = {
+  Nurse: [{ key: 'nurseForm', title: 'Nursing Clinical Form' }],
+  Doctor: [{ key: 'doctorForm', title: 'Doctor Clinical Form' }],
+  Technician: [{ key: 'technicianForm', title: 'Technician Clinical Form' }],
+};
+
+export function pendingClinicalFormsForRole(role: Role | null, patient?: ClinicalRecord): string[] {
+  if (!role) return [];
+  const specs = ROLE_CLINICAL_FORMS[role] || [];
+  return specs
+    .filter(spec => patient?.[spec.key]?.status !== 'submitted')
+    .map(spec => spec.title);
 }
 
 export const CLINICAL_SHIFTS = [

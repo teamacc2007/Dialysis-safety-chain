@@ -20,6 +20,8 @@ import {
   createSessionId,
   localDateKey,
   machinePoolName,
+  patientCriticalAlert,
+  pendingClinicalFormsForRole,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent } from './badge.component';
@@ -247,19 +249,6 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
         <!-- LEVEL 3: DAY BOOKINGS BY SESSION FOR SELECTED MACHINE -->
         @if (selectedMachine(); as m) {
           <div class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex flex-wrap gap-2">
-                <button type="button" [class]="btnCls" (click)="backToMachines()">
-                  <app-icon name="chevron" className="h-4 w-4" />
-                  Back to Machines
-                </button>
-                <button type="button" [class]="btnCls" (click)="backToCalendar()">
-                  <app-icon name="calendar" className="h-4 w-4" />
-                  Calendar
-                </button>
-              </div>
-              <span class="text-xs font-medium text-slate-600">{{ formattedSelectedDate() }}</span>
-            </div>
 
             <section [class]="panelCls + ' flex flex-wrap items-center justify-between gap-4 p-4 md:p-5'">
               <div class="flex items-center gap-3.5">
@@ -306,20 +295,31 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                       <div class="space-y-3">
                         @for (b of sessionBookings; track b.id) {
                           @let details = patientDetailsForBooking(b, m);
-                          <div class="rounded-xl border border-slate-200 bg-white p-3.5">
+                          <div
+                            [class]="
+                              'rounded-xl border bg-white p-3.5 ' +
+                              (details.criticalAlert
+                                ? 'border-orange-400 ring-1 ring-orange-200 shadow-[0_0_0_3px_rgba(251,146,60,0.14)]'
+                                : 'border-slate-200')
+                            "
+                          >
                             <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
                               <div class="min-w-0">
-                                @if (state.role() !== 'Patient') {
-                                  <button
-                                    type="button"
-                                    class="text-left text-base font-semibold text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer"
-                                    (click)="openPatientProfile(details.uhidOrKey)"
-                                  >
-                                    {{ b.patient }}
-                                  </button>
-                                } @else {
-                                  <span class="text-base font-semibold text-slate-900">{{ b.patient }}</span>
-                                }
+                                <div class="flex flex-wrap items-baseline gap-1.5">
+                                  <span class="font-mono text-sm font-medium text-slate-700">{{ details.uhid }}</span>
+                                  <span aria-hidden="true" class="text-slate-400">·</span>
+                                  @if (state.role() !== 'Patient') {
+                                    <button
+                                      type="button"
+                                      class="text-left text-base font-semibold text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer"
+                                      (click)="openPatientProfile(details.uhidOrKey)"
+                                    >
+                                      {{ b.patient }}
+                                    </button>
+                                  } @else {
+                                    <span class="text-base font-semibold text-slate-900">{{ b.patient }}</span>
+                                  }
+                                </div>
                                 <p class="mt-1 break-all font-mono text-xs text-slate-600">Session ID · {{ b.id }}</p>
                               </div>
                               <span class="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">
@@ -329,8 +329,8 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
 
                             <dl class="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
                               <div>
-                                <dt class="text-xs text-slate-600">Patient UHID</dt>
-                                <dd class="mt-0.5 font-mono text-sm font-medium">{{ details.uhid }}</dd>
+                                <dt class="text-xs text-slate-600">Nephrologist</dt>
+                                <dd class="mt-0.5 text-sm font-medium">{{ details.nephrologist }}</dd>
                               </div>
                               <div>
                                 <dt class="text-xs text-slate-600">Eligible Pool</dt>
@@ -353,6 +353,28 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                                 <dd class="mt-0.5 text-sm font-medium">{{ details.doctor }}</dd>
                               </div>
                             </dl>
+
+                            @if (details.criticalAlert) {
+                              <div class="mt-3 flex items-start gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-orange-900">
+                                <app-icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-600" />
+                                <p class="min-w-0 font-semibold leading-5 break-words">
+                                  Critical alert: {{ details.criticalAlert }}
+                                </p>
+                              </div>
+                            }
+
+                            <div class="mt-3 border-t border-slate-100 pt-2.5">
+                              <p class="text-xs font-semibold text-slate-600">Pending</p>
+                              @if (details.pendingForms.length) {
+                                <ul class="mt-1 space-y-0.5 text-xs font-medium text-slate-800">
+                                  @for (formTitle of details.pendingForms; track formTitle) {
+                                    <li>{{ formTitle }}</li>
+                                  }
+                                </ul>
+                              } @else {
+                                <p class="mt-1 text-xs text-slate-500">No pending forms</p>
+                              }
+                            </div>
                           </div>
                         }
                       </div>
@@ -366,6 +388,13 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                 </article>
               }
             </section>
+
+            <div class="flex justify-end">
+              <button type="button" [class]="btnCls" (click)="backToMachines()">
+                <app-icon name="chevron" className="h-4 w-4" />
+                Back to Machines
+              </button>
+            </div>
           </div>
         }
       }
@@ -417,6 +446,9 @@ export class ScheduleDashboardComponent {
       { day: 5, shift: 'MR', machine: 4, patient: PATIENTS[0] },
       { day: 9, shift: 'AF', machine: 1, patient: PATIENTS[1] },
       { day: 13, shift: 'MR', machine: 16, patient: PATIENTS[2] },
+      { day: 18, shift: 'MR', machine: 4, patient: 'Selvi Kumar' },
+      { day: 18, shift: 'AF', machine: 4, patient: 'K. Venkatesh' },
+      { day: 18, shift: 'MR', machine: 7, patient: 'S. Anitha' },
       { day: 18, shift: 'EV', machine: 7, patient: PATIENTS[0] },
       { day: 24, shift: 'MR', machine: 19, patient: PATIENTS[3] },
       { day: 28, shift: 'MR', machine: 4, patient: PATIENTS[0] },
@@ -571,19 +603,27 @@ export class ScheduleDashboardComponent {
   }
 
   patientDetailsForBooking(b: Booking, machine: Machine) {
-    const clinical = this.state.clinicalRecords().find(r => r.name === b.patient || r.sessionId === b.id);
     const profile = PATIENT_PROFILES.find(p => p.name === b.patient);
+    const clinical = this.state
+      .clinicalRecords()
+      .find(r => r.name === b.patient || r.sessionId === b.id || (profile && (r.id === profile.uhid || r.uhid === profile.uhid)));
     const techSeed = TECHNICIAN_CLINICAL_SEEDS.find(s => s.name === b.patient);
     const seed = CLINICAL_SEEDS.find(s => s.name === b.patient);
     const uhid = clinical?.uhid || clinical?.id || profile?.uhid || techSeed?.id || seed?.id || 'Not recorded';
+    const recordForStatus = clinical || techSeed || seed;
+    const rawAlert = recordForStatus ? patientCriticalAlert(recordForStatus) : '';
+    const criticalAlert = rawAlert ? rawAlert.split(/\r?\n/)[0].trim() : '';
     return {
       uhid,
       uhidOrKey: profile?.uhid || clinical?.id || b.patient,
+      nephrologist: clinical ? clinical.doctor || 'Not recorded' : techSeed?.doctor || seed?.doctor || 'Not recorded',
       poolLabel: machinePoolName(clinical?.pool || profile?.pool || machine.pool),
       access: clinical?.access || profile?.access || 'Review patient record',
       diagnosis: clinical?.diagnosis || profile?.diagnosis || seed?.diagnosis || 'Maintenance hemodialysis',
       prescription: `${b.duration || 4} hours · ${b.dialyzer || 'High-flux F6'}`,
       doctor: clinical?.doctor || 'Dr. Meera Raman',
+      criticalAlert,
+      pendingForms: pendingClinicalFormsForRole(this.state.role(), recordForStatus),
     };
   }
 

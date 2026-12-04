@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   Booking,
@@ -17,6 +17,13 @@ import {
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { DialogComponent } from '../shared/dialog.component';
+import {
+  FormStepBarComponent,
+  INVALID_FIELD_CLS,
+  focusFirstInvalidField,
+  isBlankValue,
+  scrollToStepTop,
+} from '../shared/form-step-helpers';
 import { IconComponent } from '../shared/icon.component';
 
 const TECHNICIAN_SECTION_META = [
@@ -135,11 +142,11 @@ function buildInitialTechnicianForm(
 @Component({
   selector: 'app-technician-patient-form',
   standalone: true,
-  imports: [FormsModule, IconComponent, DialogComponent],
+  imports: [FormsModule, IconComponent, DialogComponent, FormStepBarComponent],
   template: `
     <div class="space-y-4">
       <!-- Top Form Status & Section Selector -->
-      <section [class]="panelCls + ' p-4 md:p-5'">
+      <section data-step-top="true" [class]="panelCls + ' p-4 md:p-5'">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -187,19 +194,20 @@ function buildInitialTechnicianForm(
           </p>
         }
 
-        <!-- Section Dropdown Selector -->
+        <!-- Section Step Selector -->
         <div class="mt-4 border-t border-slate-100 pt-4">
           <label class="grid max-w-md gap-1.5 text-xs font-semibold text-slate-600">
-            Section
+            <span>Section (Step {{ activeStepIndex() + 1 }} of {{ sections.length }})</span>
             <select
               aria-label="Technician form section"
               [class]="inputCls"
               [ngModel]="activeSection()"
-              (ngModelChange)="activeSection.set($event)"
+              (ngModelChange)="onSectionSelect($event)"
             >
-              <option value="all">All Sections (5)</option>
-              @for (sec of sections; track sec.id) {
-                <option [value]="sec.id">{{ sec.num }}. {{ sec.title }}</option>
+              @for (sec of sections; track sec.id; let idx = $index) {
+                <option [value]="sec.id" [disabled]="!isFrozen() && idx > maxUnlockedStep()">
+                  {{ sec.num }}. {{ sec.title }}
+                </option>
               }
             </select>
           </label>
@@ -300,9 +308,10 @@ function buildInitialTechnicianForm(
                 <tbody>
                   @for (row of form().itemChecks; track row.key; let i = $index) {
                     @let autoPerf = !!row.performedDateAuto;
+                    @let rowReq = row.key !== 'hcv_disclosure';
                     <tr class="border-t border-slate-100">
                       <td class="px-3 py-2.5 font-medium text-slate-800">{{ row.label }}</td>
-                      <td class="p-2">
+                      <td class="p-2 align-top">
                         @if (autoPerf) {
                           <div class="flex items-center gap-2">
                             <input
@@ -324,24 +333,32 @@ function buildInitialTechnicianForm(
                             [attr.aria-label]="row.label + ' Performed / date'"
                             [disabled]="isFrozen()"
                             [readOnly]="isFrozen()"
-                            [class]="cellCls"
+                            [class]="rowReq ? cellFieldCls('sectionA', row.performedDate) : cellCls"
+                            [attr.data-invalid]="rowReq && showError('sectionA', row.performedDate) ? 'true' : null"
                             [ngModel]="row.performedDate"
                             (ngModelChange)="updateItemCheck(i, 'performedDate', $event)"
                             placeholder="Performed / date"
                           />
+                          @if (rowReq && showError('sectionA', row.performedDate)) {
+                            <span class="mt-0.5 block text-[11px] font-medium text-red-600">Required</span>
+                          }
                         }
                       </td>
-                      <td class="p-2">
+                      <td class="p-2 align-top">
                         <input
                           type="text"
                           [attr.aria-label]="row.label + ' Responsible staff / outcome'"
                           [disabled]="isFrozen()"
                           [readOnly]="isFrozen()"
-                          [class]="cellCls"
+                          [class]="rowReq ? cellFieldCls('sectionA', row.responsibleStaffOutcome) : cellCls"
+                          [attr.data-invalid]="rowReq && showError('sectionA', row.responsibleStaffOutcome) ? 'true' : null"
                           [ngModel]="row.responsibleStaffOutcome"
                           (ngModelChange)="updateItemCheck(i, 'responsibleStaffOutcome', $event)"
                           placeholder="Staff name / outcome"
                         />
+                        @if (rowReq && showError('sectionA', row.responsibleStaffOutcome)) {
+                          <span class="mt-0.5 block text-[11px] font-medium text-red-600">Required</span>
+                        }
                       </td>
                     </tr>
                   }
@@ -372,11 +389,15 @@ function buildInitialTechnicianForm(
                   type="text"
                   [disabled]="isFrozen()"
                   [readOnly]="isFrozen()"
-                  [class]="inputCls"
+                  [class]="fieldCls('sectionB', form().dialysisNo)"
+                  [attr.data-invalid]="showError('sectionB', form().dialysisNo) ? 'true' : null"
                   [ngModel]="form().dialysisNo"
                   (ngModelChange)="setField('dialysisNo', $event)"
                   placeholder="Enter dialysis no."
                 />
+                @if (showError('sectionB', form().dialysisNo)) {
+                  <span class="text-xs font-medium text-red-600">Required</span>
+                }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -385,11 +406,15 @@ function buildInitialTechnicianForm(
                   type="text"
                   [disabled]="isFrozen()"
                   [readOnly]="isFrozen()"
-                  [class]="inputCls"
+                  [class]="fieldCls('sectionB', form().dialyserId)"
+                  [attr.data-invalid]="showError('sectionB', form().dialyserId) ? 'true' : null"
                   [ngModel]="form().dialyserId"
                   (ngModelChange)="setField('dialyserId', $event)"
                   placeholder="Enter dialyser ID"
                 />
+                @if (showError('sectionB', form().dialyserId)) {
+                  <span class="text-xs font-medium text-red-600">Required</span>
+                }
               </label>
 
               <!-- Dialysate K / Na / bicarbonate on one row -->
@@ -400,11 +425,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().dialysateK)"
+                    [attr.data-invalid]="showError('sectionB', form().dialysateK) ? 'true' : null"
                     [ngModel]="form().dialysateK"
                     (ngModelChange)="setField('dialysateK', $event)"
                     placeholder="mEq/L"
                   />
+                  @if (showError('sectionB', form().dialysateK)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -413,11 +442,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().dialysateNa)"
+                    [attr.data-invalid]="showError('sectionB', form().dialysateNa) ? 'true' : null"
                     [ngModel]="form().dialysateNa"
                     (ngModelChange)="setField('dialysateNa', $event)"
                     placeholder="mEq/L"
                   />
+                  @if (showError('sectionB', form().dialysateNa)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -426,11 +459,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().dialysateBicarbonate)"
+                    [attr.data-invalid]="showError('sectionB', form().dialysateBicarbonate) ? 'true' : null"
                     [ngModel]="form().dialysateBicarbonate"
                     (ngModelChange)="setField('dialysateBicarbonate', $event)"
                     placeholder="mEq/L"
                   />
+                  @if (showError('sectionB', form().dialysateBicarbonate)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
               </div>
 
@@ -440,11 +477,15 @@ function buildInitialTechnicianForm(
                   type="text"
                   [disabled]="isFrozen()"
                   [readOnly]="isFrozen()"
-                  [class]="inputCls"
+                  [class]="fieldCls('sectionB', form().ufGoal)"
+                  [attr.data-invalid]="showError('sectionB', form().ufGoal) ? 'true' : null"
                   [ngModel]="form().ufGoal"
                   (ngModelChange)="setField('ufGoal', $event)"
                   placeholder="e.g. 2.5 L"
                 />
+                @if (showError('sectionB', form().ufGoal)) {
+                  <span class="text-xs font-medium text-red-600">Required</span>
+                }
               </label>
 
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -454,11 +495,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().heparinAgent)"
+                    [attr.data-invalid]="showError('sectionB', form().heparinAgent) ? 'true' : null"
                     [ngModel]="form().heparinAgent"
                     (ngModelChange)="setField('heparinAgent', $event)"
                     placeholder="Agent"
                   />
+                  @if (showError('sectionB', form().heparinAgent)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -467,11 +512,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().heparinOrder)"
+                    [attr.data-invalid]="showError('sectionB', form().heparinOrder) ? 'true' : null"
                     [ngModel]="form().heparinOrder"
                     (ngModelChange)="setField('heparinOrder', $event)"
                     placeholder="Order"
                   />
+                  @if (showError('sectionB', form().heparinOrder)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -480,11 +529,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().heparinDose)"
+                    [attr.data-invalid]="showError('sectionB', form().heparinDose) ? 'true' : null"
                     [ngModel]="form().heparinDose"
                     (ngModelChange)="setField('heparinDose', $event)"
                     placeholder="Dose"
                   />
+                  @if (showError('sectionB', form().heparinDose)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
               </div>
             </div>
@@ -518,11 +571,15 @@ function buildInitialTechnicianForm(
                     step="1"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().dialysisDuration)"
+                    [attr.data-invalid]="showError('sectionB', form().dialysisDuration) ? 'true' : null"
                     [ngModel]="form().dialysisDuration"
                     (ngModelChange)="setDuration($event)"
                     placeholder="min"
                   />
+                  @if (showError('sectionB', form().dialysisDuration)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -531,11 +588,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().qb)"
+                    [attr.data-invalid]="showError('sectionB', form().qb) ? 'true' : null"
                     [ngModel]="form().qb"
                     (ngModelChange)="setField('qb', $event)"
                     placeholder="mL/min"
                   />
+                  @if (showError('sectionB', form().qb)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -544,11 +605,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().qd)"
+                    [attr.data-invalid]="showError('sectionB', form().qd) ? 'true' : null"
                     [ngModel]="form().qd"
                     (ngModelChange)="setField('qd', $event)"
                     placeholder="mL/min"
                   />
+                  @if (showError('sectionB', form().qd)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
               </div>
 
@@ -559,11 +624,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().acidConcentrateType)"
+                    [attr.data-invalid]="showError('sectionB', form().acidConcentrateType) ? 'true' : null"
                     [ngModel]="form().acidConcentrateType"
                     (ngModelChange)="setField('acidConcentrateType', $event)"
                     placeholder="Type"
                   />
+                  @if (showError('sectionB', form().acidConcentrateType)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -572,11 +641,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().temp)"
+                    [attr.data-invalid]="showError('sectionB', form().temp) ? 'true' : null"
                     [ngModel]="form().temp"
                     (ngModelChange)="setField('temp', $event)"
                     placeholder="°C"
                   />
+                  @if (showError('sectionB', form().temp)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -585,11 +658,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().conductivity)"
+                    [attr.data-invalid]="showError('sectionB', form().conductivity) ? 'true' : null"
                     [ngModel]="form().conductivity"
                     (ngModelChange)="setField('conductivity', $event)"
                     placeholder="mS/cm"
                   />
+                  @if (showError('sectionB', form().conductivity)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
               </div>
 
@@ -600,11 +677,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().needleGauge)"
+                    [attr.data-invalid]="showError('sectionB', form().needleGauge) ? 'true' : null"
                     [ngModel]="form().needleGauge"
                     (ngModelChange)="setField('needleGauge', $event)"
                     placeholder="e.g. 16G"
                   />
+                  @if (showError('sectionB', form().needleGauge)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -613,11 +694,15 @@ function buildInitialTechnicianForm(
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
-                    [class]="inputCls"
+                    [class]="fieldCls('sectionB', form().catheter)"
+                    [attr.data-invalid]="showError('sectionB', form().catheter) ? 'true' : null"
                     [ngModel]="form().catheter"
                     (ngModelChange)="setField('catheter', $event)"
                     placeholder="Catheter details"
                   />
+                  @if (showError('sectionB', form().catheter)) {
+                    <span class="text-xs font-medium text-red-600">Required</span>
+                  }
                 </label>
               </div>
             </div>
@@ -649,37 +734,61 @@ function buildInitialTechnicianForm(
                   @for (row of form().preUseChecks; track row.key; let i = $index) {
                     <tr class="border-t border-slate-100">
                       <td class="px-3 py-2.5 font-medium text-slate-800">{{ row.label }}</td>
-                      <td class="p-2">
-                        <div class="flex flex-wrap items-center gap-3">
-                          <div class="flex shrink-0 items-center gap-2" role="group" [attr.aria-label]="row.label + ' Result'">
-                            @for (opt of preUseOptions; track opt) {
-                              <label
-                                [class]="
-                                  'flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold cursor-pointer ' +
-                                  (row.result === opt ? 'border-[#6B1D2F] bg-[#fbf5f7] text-[#6B1D2F]' : 'border-slate-200 bg-white text-slate-700')
-                                "
-                              >
-                                <input
-                                  type="checkbox"
-                                  [disabled]="isFrozen()"
-                                  [checked]="row.result === opt"
-                                  (change)="togglePreUseResult(i, opt, $any($event.target).checked)"
-                                  class="h-3.5 w-3.5 accent-[#6B1D2F]"
-                                />
-                                {{ opt }}
-                              </label>
+                      <td class="p-2 align-top">
+                        <div class="flex flex-wrap items-start gap-3">
+                          <div class="space-y-1">
+                            <div
+                              tabindex="-1"
+                              [attr.data-invalid]="showPreUseResultError(row) ? 'true' : null"
+                              [class]="
+                                'flex shrink-0 items-center gap-2 rounded-lg ' +
+                                (showPreUseResultError(row) ? 'ring-2 ring-red-500 bg-red-50/60 p-0.5' : '')
+                              "
+                              role="group"
+                              [attr.aria-label]="row.label + ' Result'"
+                            >
+                              @for (opt of preUseOptions; track opt) {
+                                <label
+                                  [class]="
+                                    'flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold cursor-pointer ' +
+                                    (row.result === opt
+                                      ? 'border-[#6B1D2F] bg-[#fbf5f7] text-[#6B1D2F]'
+                                      : showPreUseResultError(row)
+                                        ? 'border-red-400 bg-red-50 text-red-900'
+                                        : 'border-slate-200 bg-white text-slate-700')
+                                  "
+                                >
+                                  <input
+                                    type="checkbox"
+                                    [disabled]="isFrozen()"
+                                    [checked]="row.result === opt"
+                                    (change)="togglePreUseResult(i, opt, $any($event.target).checked)"
+                                    class="h-3.5 w-3.5 accent-[#6B1D2F]"
+                                  />
+                                  {{ opt }}
+                                </label>
+                              }
+                            </div>
+                            @if (showPreUseResultError(row)) {
+                              <span class="block text-[11px] font-medium text-red-600">Required</span>
                             }
                           </div>
-                          <input
-                            type="text"
-                            [attr.aria-label]="row.label + ' time / exception'"
-                            [disabled]="isFrozen()"
-                            [readOnly]="isFrozen()"
-                            [class]="cellCls + ' min-w-44 flex-1'"
-                            [ngModel]="row.timeException"
-                            (ngModelChange)="updatePreUseTimeException(i, $event)"
-                            placeholder="Time / exception"
-                          />
+                          <div class="min-w-44 flex-1">
+                            <input
+                              type="text"
+                              [attr.aria-label]="row.label + ' time / exception'"
+                              [disabled]="isFrozen()"
+                              [readOnly]="isFrozen()"
+                              [class]="cellFieldCls('sectionC', row.timeException)"
+                              [attr.data-invalid]="showError('sectionC', row.timeException) ? 'true' : null"
+                              [ngModel]="row.timeException"
+                              (ngModelChange)="updatePreUseTimeException(i, $event)"
+                              placeholder="Time / exception"
+                            />
+                            @if (showError('sectionC', row.timeException)) {
+                              <span class="mt-0.5 block text-[11px] font-medium text-red-600">Required</span>
+                            }
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -826,22 +935,16 @@ function buildInitialTechnicianForm(
         </section>
       }
 
-      <!-- Bottom Save / Submit Bar -->
-      @if (!isFrozen()) {
-        <section [class]="panelCls + ' flex flex-wrap items-center justify-between gap-3 p-4'">
-          <p class="text-xs text-slate-600">
-            Save to continue editing later. Submitting locks this form permanently.
-          </p>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" [class]="btnCls" (click)="saveDraft()">
-              <app-icon name="check" className="h-4 w-4" />Save
-            </button>
-            <button type="button" [class]="greenCls" (click)="confirmSubmitOpen.set(true)">
-              <app-icon name="lock" className="h-4 w-4" />Submit
-            </button>
-          </div>
-        </section>
-      }
+      <app-form-step-bar
+        [isFirst]="isFirstStep()"
+        [isLast]="isLastStep()"
+        [frozen]="isFrozen()"
+        (previous)="previousStep()"
+        (nextFrozen)="nextFrozenStep()"
+        (saveDraft)="saveDraft()"
+        (saveAndProceed)="saveAndProceed()"
+        (submitForm)="requestSubmit()"
+      />
 
       <!-- Submit Confirmation Dialog -->
       @if (confirmSubmitOpen() && !isFrozen()) {
@@ -868,13 +971,15 @@ function buildInitialTechnicianForm(
 })
 export class TechnicianPatientFormComponent {
   private readonly state = inject(DialysisStateService);
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
   readonly patient = input.required<ClinicalRecord>();
   readonly machines = input.required<Machine[]>();
   readonly bookings = input.required<Booking[]>();
 
   readonly saveForm = output<TechnicianFormData>();
 
-  readonly activeSection = signal<'all' | TechnicianSectionId>('all');
+  readonly activeSection = signal<TechnicianSectionId>('autofetch');
+  readonly validationTriggered = signal<Partial<Record<TechnicianSectionId, boolean>>>({});
   readonly confirmSubmitOpen = signal(false);
   readonly statusMessage = signal('');
   readonly statusError = signal(false);
@@ -894,6 +999,14 @@ export class TechnicianPatientFormComponent {
     'min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-[#9c5a6e] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600';
   readonly lockedCellCls =
     'min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm font-medium text-slate-700 placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-100';
+
+  readonly activeStepIndex = computed(() => Math.max(0, this.sections.findIndex(s => s.id === this.activeSection())));
+  readonly isFirstStep = computed(() => this.activeStepIndex() === 0);
+  readonly isLastStep = computed(() => this.activeStepIndex() === this.sections.length - 1);
+  readonly maxUnlockedStep = computed(() => {
+    const idx = this.firstIncompleteIndex();
+    return idx === -1 ? this.sections.length - 1 : idx;
+  });
 
   readonly patientUhid = computed(() => this.patient().uhid || this.patient().id);
 
@@ -931,12 +1044,25 @@ export class TechnicianPatientFormComponent {
       const tf = p.technicianForm;
       const marker = `${p.id}|${tf?.status || ''}|${tf?.lastSavedAt || ''}|${tf?.submittedAt || ''}`;
       if (this.lastPatientId !== p.id || this.lastSavedMarker !== marker) {
+        const isPatientSwitch = this.lastPatientId !== p.id;
         this.lastPatientId = p.id;
         this.lastSavedMarker = marker;
         const defaultUhid = tf?.uhidFetched || p.uhid || p.id;
         this.uhidInput.set(defaultUhid);
         const snap = this.state.fetchTechnicianAutoData(defaultUhid, p);
-        this.form.set(buildInitialTechnicianForm(p, snap, defaultUhid));
+        const loaded = buildInitialTechnicianForm(p, snap, defaultUhid);
+        this.form.set(loaded);
+        if (isPatientSwitch) {
+          this.validationTriggered.set({});
+          if (tf?.status === 'submitted') {
+            this.activeSection.set(this.sections[0].id);
+          } else if (tf?.lastSavedAt) {
+            const resumeIdx = this.findFirstIncompleteIndex(loaded);
+            this.activeSection.set(this.sections[resumeIdx === -1 ? this.sections.length - 1 : resumeIdx].id);
+          } else {
+            this.activeSection.set(this.sections[0].id);
+          }
+        }
         this.statusMessage.set('');
         this.statusError.set(false);
       }
@@ -971,8 +1097,139 @@ export class TechnicianPatientFormComponent {
   }
 
   showSection(id: TechnicianSectionId): boolean {
-    const sel = this.activeSection();
-    return sel === 'all' || sel === id;
+    return this.activeSection() === id;
+  }
+
+  onSectionSelect(id: TechnicianSectionId): void {
+    const idx = this.sections.findIndex(s => s.id === id);
+    if (idx < 0) return;
+    if (!this.isFrozen() && idx > this.maxUnlockedStep()) return;
+    this.activeSection.set(id);
+    this.statusMessage.set('');
+    this.statusError.set(false);
+    scrollToStepTop(this.hostRef.nativeElement);
+  }
+
+  showError(section: TechnicianSectionId, value: unknown): boolean {
+    return !this.isFrozen() && !!this.validationTriggered()[section] && isBlankValue(value);
+  }
+
+  showPreUseResultError(row: TechnicianPreUseCheckRow): boolean {
+    return !this.isFrozen() && !!this.validationTriggered()['sectionC'] && !row.result;
+  }
+
+  fieldCls(section: TechnicianSectionId, value: unknown): string {
+    return this.showError(section, value) ? this.inputCls + INVALID_FIELD_CLS : this.inputCls;
+  }
+
+  cellFieldCls(section: TechnicianSectionId, value: unknown): string {
+    return this.showError(section, value) ? this.cellCls + INVALID_FIELD_CLS : this.cellCls;
+  }
+
+  isStepValid(id: TechnicianSectionId, data: TechnicianFormData = this.form()): boolean {
+    switch (id) {
+      case 'autofetch':
+        return true;
+      case 'sectionA':
+        return data.itemChecks
+          .filter(r => r.key !== 'hcv_disclosure')
+          .every(r => (r.performedDateAuto || !isBlankValue(r.performedDate)) && !isBlankValue(r.responsibleStaffOutcome));
+      case 'sectionB':
+        return (
+          !isBlankValue(data.dialysisNo) &&
+          !isBlankValue(data.dialyserId) &&
+          !isBlankValue(data.dialysateK) &&
+          !isBlankValue(data.dialysateNa) &&
+          !isBlankValue(data.dialysateBicarbonate) &&
+          !isBlankValue(data.ufGoal) &&
+          !isBlankValue(data.heparinAgent) &&
+          !isBlankValue(data.heparinOrder) &&
+          !isBlankValue(data.heparinDose) &&
+          !isBlankValue(data.dialysisDuration) &&
+          !isBlankValue(data.qb) &&
+          !isBlankValue(data.qd) &&
+          !isBlankValue(data.acidConcentrateType) &&
+          !isBlankValue(data.temp) &&
+          !isBlankValue(data.conductivity) &&
+          !isBlankValue(data.needleGauge) &&
+          !isBlankValue(data.catheter)
+        );
+      case 'sectionC':
+        return data.preUseChecks.every(r => !!r.result && !isBlankValue(r.timeException));
+      case 'sectionD':
+        return true;
+    }
+  }
+
+  private findFirstIncompleteIndex(data: TechnicianFormData): number {
+    return this.sections.findIndex(s => !this.isStepValid(s.id, data));
+  }
+
+  firstIncompleteIndex(): number {
+    return this.findFirstIncompleteIndex(this.form());
+  }
+
+  previousStep(): void {
+    const idx = this.activeStepIndex();
+    if (idx <= 0) return;
+    this.activeSection.set(this.sections[idx - 1].id);
+    this.statusMessage.set('');
+    this.statusError.set(false);
+    scrollToStepTop(this.hostRef.nativeElement);
+  }
+
+  nextFrozenStep(): void {
+    if (!this.isFrozen()) return;
+    const idx = this.activeStepIndex();
+    if (idx >= this.sections.length - 1) return;
+    this.activeSection.set(this.sections[idx + 1].id);
+    scrollToStepTop(this.hostRef.nativeElement);
+  }
+
+  saveAndProceed(): void {
+    if (this.isFrozen()) return;
+    const current = this.activeSection();
+    this.validationTriggered.update(curr => ({ ...curr, [current]: true }));
+    if (!this.isStepValid(current)) {
+      this.statusError.set(true);
+      this.statusMessage.set('Please complete all required fields in this step before proceeding.');
+      focusFirstInvalidField(this.hostRef.nativeElement);
+      return;
+    }
+    if (!this.saveDraft(true)) return;
+    const idx = this.activeStepIndex();
+    if (idx < this.sections.length - 1) {
+      this.activeSection.set(this.sections[idx + 1].id);
+      this.statusError.set(false);
+      this.statusMessage.set('Step saved.');
+      scrollToStepTop(this.hostRef.nativeElement);
+    }
+  }
+
+  requestSubmit(): void {
+    if (this.isFrozen()) return;
+    const current = this.activeSection();
+    this.validationTriggered.update(curr => ({ ...curr, [current]: true }));
+    if (!this.isStepValid(current)) {
+      this.statusError.set(true);
+      this.statusMessage.set('Please complete all required fields in this step before submitting.');
+      focusFirstInvalidField(this.hostRef.nativeElement);
+      return;
+    }
+    const incompleteIdx = this.firstIncompleteIndex();
+    if (incompleteIdx !== -1) {
+      const target = this.sections[incompleteIdx];
+      this.activeSection.set(target.id);
+      this.validationTriggered.update(curr => ({ ...curr, [target.id]: true }));
+      this.statusError.set(true);
+      this.statusMessage.set(`Please complete "${target.title}" before submitting.`);
+      focusFirstInvalidField(this.hostRef.nativeElement);
+      return;
+    }
+    if (!this.saveDraft(true)) return;
+    this.statusError.set(false);
+    this.statusMessage.set('');
+    this.confirmSubmitOpen.set(true);
   }
 
   formatTime(iso: string): string {
@@ -1042,8 +1299,8 @@ export class TechnicianPatientFormComponent {
     });
   }
 
-  saveDraft(): void {
-    if (this.isFrozen()) return;
+  saveDraft(silent = false): boolean {
+    if (this.isFrozen()) return false;
     const payload: TechnicianFormData = {
       ...cloneTechnicianForm(this.form()),
       uhidFetched: this.uhidInput().trim() || this.patientUhid(),
@@ -1053,14 +1310,17 @@ export class TechnicianPatientFormComponent {
     if (!result.ok || !result.record?.technicianForm) {
       this.statusError.set(true);
       this.statusMessage.set(result.message);
-      return;
+      return false;
     }
     const saved = result.record.technicianForm;
     this.lastSavedMarker = `${this.patient().id}|${saved.status}|${saved.lastSavedAt || ''}|${saved.submittedAt || ''}`;
     this.form.set(cloneTechnicianForm(saved));
     this.saveForm.emit(saved);
-    this.statusError.set(false);
-    this.statusMessage.set('Saved. You can continue editing before submitting.');
+    if (!silent) {
+      this.statusError.set(false);
+      this.statusMessage.set('Saved. You can continue editing before submitting.');
+    }
+    return true;
   }
 
   submitAndFreeze(): void {
