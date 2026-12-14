@@ -33,6 +33,7 @@ import {
   formatDateDDMMYYYY,
   formatDateTimeDDMMYYYY,
   localDateKey,
+  machineBayGroup,
   machineMaintenanceSummary,
   machinePoolName,
   machineStatusGroup,
@@ -42,6 +43,7 @@ import {
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent } from '../shared/badge.component';
+import { BayFilterDropdownComponent } from '../shared/bay-filter-dropdown.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { EmptyStateArtComponent } from '../shared/empty-state-art.component';
 import { IconComponent } from '../shared/icon.component';
@@ -50,25 +52,28 @@ import { MachineHistoryLandingComponent } from './machine-history-landing.compon
 @Component({
   selector: 'app-overview-charts',
   standalone: true,
-  imports: [FormsModule, IconComponent],
+  imports: [FormsModule, IconComponent, BayFilterDropdownComponent],
   template: `
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-lg font-semibold">Unit performance</h2>
-        <label class="flex items-center gap-3 text-sm text-slate-600">
-          Reporting pool
-          <select
-            aria-label="Filter overview charts by pool"
-            [ngModel]="scope()"
-            (ngModelChange)="scope.set($event)"
-            [class]="inputCls + ' w-auto!'"
-          >
-            <option value="All pools">All pools</option>
-            @for (p of pools(); track p) {
-              <option [value]="p">{{ poolDisplayName(p) }}</option>
-            }
-          </select>
-        </label>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="flex items-center gap-3 text-sm text-slate-600">
+            Reporting pool
+            <select
+              aria-label="Filter overview charts by pool"
+              [ngModel]="scope()"
+              (ngModelChange)="scope.set($event)"
+              [class]="inputCls + ' w-auto!'"
+            >
+              <option value="All pools">All pools</option>
+              @for (p of pools(); track p) {
+                <option [value]="p">{{ poolDisplayName(p) }}</option>
+              }
+            </select>
+          </label>
+          <app-bay-filter-dropdown align="right" [value]="bay()" (valueChange)="bay.set($event)" />
+        </div>
       </div>
 
       <div class="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
@@ -76,7 +81,9 @@ import { MachineHistoryLandingComponent } from './machine-history-landing.compon
           <div class="flex items-center justify-between">
             <div>
               <h3 class="font-semibold">Fleet status distribution</h3>
-              <p class="mt-1 text-xs text-slate-600">{{ scope() }} · Current machine status</p>
+              <p class="mt-1 text-xs text-slate-600">
+                {{ scope() }}{{ bay() === 'All Bays' ? '' : ' · ' + bay() }} · Current machine status
+              </p>
             </div>
             <span class="rounded-xl border border-[#f0e0e6] bg-linear-to-br from-[#faf2f5] to-[#f3e3e9] p-2.5 text-[#6B1D2F]">
               <app-icon name="chart" />
@@ -184,6 +191,7 @@ export class OverviewChartsComponent {
   readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
 
   readonly scope = signal('All pools');
+  readonly bay = signal('All Bays');
 
   readonly segments: { status: Status; label: string; color: string }[] = [
     { status: 'IN-SESSION', label: 'In-session', color: '#3B82F6' },
@@ -197,8 +205,12 @@ export class OverviewChartsComponent {
     MACHINE_GROUP_NAMES.filter(name => this.state.machines().some(m => machinePoolName(m.pool) === name))
   );
 
+  readonly bayScoped = computed(() =>
+    this.state.machines().filter(m => this.bay() === 'All Bays' || machineBayGroup(m.id) === this.bay())
+  );
+
   readonly scoped = computed(() =>
-    this.state.machines().filter(m => this.scope() === 'All pools' || machinePoolName(m.pool) === this.scope())
+    this.bayScoped().filter(m => this.scope() === 'All pools' || machinePoolName(m.pool) === this.scope())
   );
 
   readonly total = computed(() => this.scoped().length);
@@ -246,11 +258,11 @@ export class OverviewChartsComponent {
   }
 
   poolCount(pool: string): number {
-    return this.state.machines().filter(m => machinePoolName(m.pool) === pool).length;
+    return this.bayScoped().filter(m => machinePoolName(m.pool) === pool).length;
   }
 
   machinesInPool(pool: string): Machine[] {
-    return this.state.machines().filter(m => machinePoolName(m.pool) === pool);
+    return this.bayScoped().filter(m => machinePoolName(m.pool) === pool);
   }
 
   runningInPool(list: Machine[]): number {
@@ -265,7 +277,7 @@ export class OverviewChartsComponent {
 @Component({
   selector: 'app-machine-floor',
   standalone: true,
-  imports: [FormsModule, BadgeComponent, IconComponent, MachineHistoryLandingComponent],
+  imports: [FormsModule, BadgeComponent, BayFilterDropdownComponent, IconComponent, MachineHistoryLandingComponent],
   template: `
     @if (historyMachine(); as hm) {
       <app-machine-history-landing [machine]="hm" (back)="state.historyMachineId.set(null)" />
@@ -291,22 +303,25 @@ export class OverviewChartsComponent {
         </select>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="Machine pools"
-        class="flex min-w-0 flex-nowrap gap-2 overflow-x-auto p-4 [&>button]:flex-1 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-3"
-      >
-        @for (p of poolTabs; track p) {
-          <button
-            type="button"
-            role="tab"
-            [attr.aria-selected]="state.pool() === p"
-            (click)="state.pool.set(p)"
-            [class]="btnCls + (state.pool() === p ? ' border-[#6B1D2F]! bg-[#f7edf0]! text-[#6B1D2F]' : '')"
-          >
-            {{ p === 'All' ? 'All ' + state.machines().length + ' Machines' : p + ' (' + poolCount(p) + ')' }}
-          </button>
-        }
+      <div class="flex flex-wrap items-center gap-2 p-4">
+        <div
+          role="tablist"
+          aria-label="Machine pools"
+          class="flex min-w-0 flex-1 flex-wrap gap-2 [&>button]:flex-1 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-3"
+        >
+          @for (p of poolTabs; track p) {
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="state.pool() === p"
+              (click)="state.pool.set(p)"
+              [class]="btnCls + (state.pool() === p ? ' border-[#6B1D2F]! bg-[#f7edf0]! text-[#6B1D2F]' : '')"
+            >
+              {{ p === 'All' ? 'All ' + state.machines().length + ' Machines' : p + ' (' + poolCount(p) + ')' }}
+            </button>
+          }
+        </div>
+        <app-bay-filter-dropdown [value]="bay()" (valueChange)="bay.set($event)" />
       </div>
 
       <div class="grid gap-3 px-4 pb-5 md:grid-cols-3 xl:grid-cols-4">
@@ -435,6 +450,7 @@ export class MachineFloorComponent {
   readonly poolTabs = ['All', ...MACHINE_GROUP_NAMES];
   readonly statuses = ['All', 'READY', 'IN-SESSION', 'HOLD', 'PENDING VERIFICATION', 'MAINTENANCE'];
   readonly activeTileId = signal<number | null>(null);
+  readonly bay = signal('All Bays');
 
   readonly historyMachine = computed(() => {
     const id = this.state.historyMachineId();
@@ -444,8 +460,12 @@ export class MachineFloorComponent {
   readonly filteredMachines = computed(() => {
     const p = this.state.pool();
     const s = this.state.statusFilter();
+    const b = this.bay();
     return this.state.machines().filter(
-      m => (p === 'All' || machinePoolName(m.pool) === p) && (s === 'All' || machineStatusGroup(m.status) === s)
+      m =>
+        (p === 'All' || machinePoolName(m.pool) === p) &&
+        (s === 'All' || machineStatusGroup(m.status) === s) &&
+        (b === 'All Bays' || machineBayGroup(m.id) === b)
     );
   });
 
@@ -1947,7 +1967,7 @@ export class ClinicalSettingsComponent {
 
   readonly machine = signal('all');
   readonly saved = signal(false);
-  readonly config = signal<SOPConfig>(this.loadSop('tsr-clinical-sop-v1'));
+  readonly config = computed<SOPConfig>(() => this.state.getSopConfig(this.storageKey(this.machine())));
 
   pad(n: number): string {
     return String(n).padStart(2, '0');
@@ -1957,52 +1977,20 @@ export class ClinicalSettingsComponent {
     return val === 'all' ? 'tsr-clinical-sop-v1' : `tsr-clinical-sop-machine-${val}`;
   }
 
-  loadSop(key: string): SOPConfig {
-    const fallback: SOPConfig = {
-      thermal: 'Thermal Citric Acid 85°C (45 mins)',
-      chemical: 'Peracetic Acid 0.2% (60 mins)',
-      disinfectant: 'Sodium Hypochlorite 1:100 (Bleach)',
-      contact: 10,
-      photos: true,
-      duration: 16,
-      distinct: true,
-    };
-    try {
-      const specific = localStorage.getItem(key);
-      if (specific) return JSON.parse(specific) as SOPConfig;
-      const def = localStorage.getItem('tsr-clinical-sop-v1');
-      return def ? (JSON.parse(def) as SOPConfig) : fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
   selectMachine(val: string): void {
     this.machine.set(val);
-    this.config.set(this.loadSop(this.storageKey(val)));
     this.saved.set(false);
   }
 
   patchConfig(patch: Partial<SOPConfig>): void {
-    this.config.update(curr => {
-      const next = { ...curr, ...patch };
-      try {
-        localStorage.setItem(this.storageKey(this.machine()), JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
+    const key = this.storageKey(this.machine());
+    this.state.saveSopConfig(key, { ...this.config(), ...patch });
     this.saved.set(false);
   }
 
   saveSop(): void {
-    try {
-      localStorage.setItem(this.storageKey(this.machine()), JSON.stringify(this.config()));
-    } catch {
-      // Ignore storage errors
-    }
+    this.state.saveSopConfig(this.storageKey(this.machine()), this.config());
     this.saved.set(true);
-    this.state.showToast('Clinical SOP configuration saved locally.');
+    this.state.showToast('Clinical SOP configuration saved.');
   }
 }

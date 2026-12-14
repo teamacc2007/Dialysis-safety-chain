@@ -23,7 +23,6 @@ import {
   resolvePatientAssignment,
   submittedClinicalReports,
   validDemographics,
-  validVitals,
   formatDateDDMMYYYY,
   TOGGLE_BTN_ACTIVE_CLS,
   TOGGLE_BTN_IDLE_CLS,
@@ -56,7 +55,7 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
         }
       </div>
 
-      <form class="space-y-5" (submit)="submit($event)">
+      <form class="space-y-5" novalidate (submit)="submit($event)">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div class="min-w-0 flex-1">
             <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
@@ -66,7 +65,7 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
                 name="identifier"
                 [attr.aria-label]="pathway() === 'IP' ? 'IPID' : 'UHID / IPID'"
                 [ngModel]="identifier()"
-                (ngModelChange)="identifier.set($event); fetchedIdentifier.set(''); error.set(''); resetSlot()"
+                (ngModelChange)="identifier.set($event); fetchedIdentifier.set(''); error.set(''); submitAttempted.set(false); resetSlot()"
                 (keydown.enter)="$event.preventDefault(); fetchPatient()"
                 [class]="inputCls"
                 [placeholder]="pathway() === 'IP' ? 'IP-2026-8941' : '2563-4410'"
@@ -93,31 +92,46 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
             </dl>
           </section>
 
-          @if (!isEmergency()) {
-            <div class="grid gap-4 md:grid-cols-2">
+          <div class="grid gap-4 md:grid-cols-2">
+            <div class="min-w-0 space-y-1.5">
               <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
                 Attender name *
                 <input
                   required
                   name="attenderName"
                   [ngModel]="attenderName()"
-                  (ngModelChange)="attenderName.set($event)"
-                  [class]="inputCls"
+                  (ngModelChange)="attenderName.set($event); error.set('')"
+                  [attr.aria-invalid]="attenderNameError() ? 'true' : null"
+                  [class]="inputCls + (attenderNameError() ? ' border-red-600! ring-2 ring-red-200! focus:border-red-600!' : '')"
                 />
               </label>
+              @if (attenderNameError()) {
+                <p role="alert" class="text-xs font-medium text-red-700">{{ attenderNameError() }}</p>
+              }
+            </div>
+            <div class="min-w-0 space-y-1.5">
               <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
                 Attender mobile no. *
                 <input
                   required
                   name="attender"
                   type="tel"
+                  inputmode="numeric"
+                  maxlength="10"
                   pattern="[0-9]{10}"
                   [ngModel]="attender()"
-                  (ngModelChange)="attender.set($event)"
-                  [class]="inputCls"
+                  (ngModelChange)="attender.set($event); error.set('')"
+                  [attr.aria-invalid]="attenderMobileError() ? 'true' : null"
+                  [class]="inputCls + (attenderMobileError() ? ' border-red-600! ring-2 ring-red-200! focus:border-red-600!' : '')"
                 />
               </label>
+              @if (attenderMobileError()) {
+                <p role="alert" class="text-xs font-medium text-red-700">{{ attenderMobileError() }}</p>
+              }
             </div>
+          </div>
+
+          @if (!isEmergency()) {
             @if (isOpdPathway() && opdA1A2(); as a1a2) {
               <section class="space-y-3 rounded-2xl border border-[#e7d6dc] bg-white p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -156,7 +170,7 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
           <p role="alert" class="text-sm text-red-800">{{ error() }}</p>
         }
 
-        <button type="submit" [disabled]="!fetchedPatient() || (isEmergency() && (!slot().date || !slot().machine))" [class]="primaryCls">
+        <button type="submit" [disabled]="submitting() || !fetchedPatient() || (isEmergency() && (!slot().date || !slot().machine))" [class]="primaryCls">
           {{ isEmergency() ? 'Confirm Emergency Booking' : 'Submit for Doctor Consultation' }}
           <app-icon name="arrow" />
         </button>
@@ -175,7 +189,20 @@ export class ClinicalIntakeComponent {
   readonly slot = signal<IntakeSlot>({ date: '', shift: 'MR', machine: '' });
   readonly attenderName = signal('');
   readonly attender = signal('');
+  readonly submitAttempted = signal(false);
+  readonly submitting = signal(false);
   readonly opdA1A2 = signal<NurseFormData | null>(null);
+
+  readonly attenderNameError = computed(() =>
+    this.submitAttempted() && !this.attenderName().trim() ? 'Attender name is required.' : ''
+  );
+
+  readonly attenderMobileError = computed(() => {
+    if (!this.submitAttempted()) return '';
+    const mobile = this.attender().trim();
+    if (!mobile) return 'Attender mobile number is required.';
+    return /^[0-9]{10}$/.test(mobile) ? '' : 'Enter a valid 10-digit mobile number.';
+  });
 
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
@@ -266,6 +293,9 @@ export class ClinicalIntakeComponent {
     this.pathway.set(next);
     this.identifier.set('');
     this.fetchedIdentifier.set('');
+    this.attenderName.set('');
+    this.attender.set('');
+    this.submitAttempted.set(false);
     this.opdA1A2.set(null);
     this.error.set('');
     this.resetSlot();
@@ -285,12 +315,15 @@ export class ClinicalIntakeComponent {
       return;
     }
     this.fetchedIdentifier.set(this.demoIdentifier());
+    this.submitAttempted.set(false);
     this.error.set('');
     this.resetSlot();
     const pat = this.fetchedPatient();
     if (pat) {
-      this.attenderName.set(pat.attenderName || '');
-      this.attender.set(pat.attender || '');
+      const cleanName = pat.attenderName && !['Not recorded', 'Not provided'].includes(pat.attenderName) ? pat.attenderName : '';
+      const cleanPhone = pat.attender && /^[0-9]{10}$/.test(pat.attender) ? pat.attender : '';
+      this.attenderName.set(cleanName);
+      this.attender.set(cleanPhone);
       this.opdA1A2.set(createDefaultNurseForm(pat));
     } else {
       this.opdA1A2.set(null);
@@ -310,7 +343,7 @@ export class ClinicalIntakeComponent {
     ];
   }
 
-  submit(event: Event): void {
+  async submit(event: Event): Promise<void> {
     event.preventDefault();
     const patient = this.fetchedPatient();
     if (!patient) {
@@ -321,6 +354,13 @@ export class ClinicalIntakeComponent {
       this.error.set('Age and sex must be recorded correctly before continuing. Ask the Doctor to complete the patient profile.');
       return;
     }
+    this.submitAttempted.set(true);
+    if (this.attenderNameError() || this.attenderMobileError()) {
+      this.error.set('Enter a valid attender name and 10-digit mobile number before submitting.');
+      return;
+    }
+    const cleanAttenderName = this.attenderName().trim();
+    const cleanAttenderMobile = this.attender().trim();
     const adm = this.admissionMatch();
     if (!this.isEmergency()) {
       if (!['New Consultation', 'Completed'].includes(patient.status)) {
@@ -332,55 +372,60 @@ export class ClinicalIntakeComponent {
       const savedNurseForm: NurseFormData | undefined = opdForm
         ? {
             ...opdForm,
+            senderName: opdForm.senderName?.trim() || cleanAttenderName,
+            senderContact: opdForm.senderContact?.trim() || cleanAttenderMobile,
             lastSavedAt: now,
             a1a2UpdatedBy: this.state.actorDisplay('OPD'),
             a1a2UpdatedAt: now,
           }
         : patient.nurseForm;
 
-      this.submitted.emit({
-        record: {
-          ...patient,
-          pathway: this.pathway() as 'OPD' | 'IP',
-          uhid: patient.uhid || (isInpatientRecord(patient) ? adm?.uhid : patient.id),
-          attenderName: this.attenderName().trim(),
-          attender: this.attender().trim(),
-          diagnosis: opdForm?.primaryRenalDiagnosis?.trim() || '',
-          ...(savedNurseForm ? { nurseForm: savedNurseForm } : {}),
-          vitals: null,
-          vitalsSource: undefined,
-          vitalsRecordedAt: undefined,
-          status: 'New Consultation',
-          prescribed: [],
-          customReports: [],
-          pool: '',
-          note: '',
-          schedule: '',
-          sessionId: undefined,
-          intakeAt: now,
-          requestedAt: undefined,
-          reportsSubmittedAt: undefined,
-          clearedAt: undefined,
-          scheduledAt: undefined,
-          completedAt: undefined,
-          prescriptionNote: '',
-          screening: {},
-          screeningReviewed: false,
-          criticalAlert: '',
-          criticalAlertApplicable: false,
-          criticalAlertUpdatedAt: undefined,
-          complication: '',
-        },
-      });
+      const normalRecord: ClinicalRecord = {
+        ...patient,
+        pathway: this.pathway() as 'OPD' | 'IP',
+        uhid: patient.uhid || (isInpatientRecord(patient) ? adm?.uhid : patient.id),
+        attenderName: cleanAttenderName,
+        attender: cleanAttenderMobile,
+        diagnosis: opdForm?.primaryRenalDiagnosis?.trim() || '',
+        ...(savedNurseForm ? { nurseForm: savedNurseForm } : {}),
+        vitals: null,
+        vitalsSource: undefined,
+        vitalsRecordedAt: undefined,
+        status: 'New Consultation',
+        prescribed: [],
+        customReports: [],
+        pool: '',
+        note: '',
+        schedule: '',
+        sessionId: undefined,
+        intakeAt: now,
+        requestedAt: undefined,
+        reportsSubmittedAt: undefined,
+        clearedAt: undefined,
+        scheduledAt: undefined,
+        completedAt: undefined,
+        prescriptionNote: '',
+        screening: {},
+        screeningReviewed: false,
+        criticalAlert: '',
+        criticalAlertApplicable: false,
+        criticalAlertUpdatedAt: undefined,
+        complication: '',
+      };
+
+      this.submitting.set(true);
+      const res = await this.state.submitIntake(normalRecord);
+      this.submitting.set(false);
+      if (!res.ok) {
+        this.error.set(res.error || 'Unable to submit booking.');
+        return;
+      }
+      this.submitted.emit({ record: normalRecord });
       return;
     }
 
     if (patient.status === 'In Session') {
       this.error.set('This patient already has an active treatment.');
-      return;
-    }
-    if (!validVitals(patient.vitals)) {
-      this.error.set('The Doctor must record complete emergency vitals before booking. Screening is not required.');
       return;
     }
     const pool = 'Isolation Group S';
@@ -401,23 +446,39 @@ export class ClinicalIntakeComponent {
       machine: machine.id,
       status: 'Confirmed',
     };
+    const keepDoctorVitals = patient.status !== 'Completed' && patient.vitalsSource === 'Doctor' && Boolean(patient.vitals);
+    const emergencyRecord: ClinicalRecord = {
+      ...patient,
+      pathway: 'Emergency',
+      uhid: patient.uhid || (isInpatientRecord(patient) ? adm?.uhid : patient.id),
+      attenderName: cleanAttenderName,
+      attender: cleanAttenderMobile,
+      vitals: keepDoctorVitals ? patient.vitals : null,
+      vitalsSource: keepDoctorVitals ? patient.vitalsSource : undefined,
+      vitalsRecordedAt: keepDoctorVitals ? patient.vitalsRecordedAt : undefined,
+      status: 'Scheduled',
+      intakeAt: patient.intakeAt || new Date().toISOString(),
+      scheduledAt: new Date().toISOString(),
+      completedAt: undefined,
+      sessionId: booking.id,
+      assignedMachineId: machine.id,
+      assignedShift: shiftObj.code as ShiftCode,
+      pool,
+      screening: {},
+      screeningReviewed: false,
+      note: 'Emergency booking: no screening required. Allocated to Isolation Group S.',
+      schedule: `${formatDateDDMMYYYY(s.date)} · ${shiftObj.range} · HD-${String(machine.id).padStart(2, '0')} · Bay ${machine.bay} · ${pool}`,
+    };
+
+    this.submitting.set(true);
+    const res = await this.state.submitIntake(emergencyRecord, booking);
+    this.submitting.set(false);
+    if (!res.ok) {
+      this.error.set(res.error || 'Unable to submit emergency booking.');
+      return;
+    }
     this.submitted.emit({
-      record: {
-        ...patient,
-        pathway: 'Emergency',
-        status: 'Scheduled',
-        intakeAt: patient.intakeAt || new Date().toISOString(),
-        scheduledAt: new Date().toISOString(),
-        completedAt: undefined,
-        sessionId: booking.id,
-        assignedMachineId: machine.id,
-        assignedShift: shiftObj.code as ShiftCode,
-        pool,
-        screening: {},
-        screeningReviewed: false,
-        note: 'Emergency booking: no screening required. Allocated to Isolation Group S.',
-        schedule: `${formatDateDDMMYYYY(s.date)} · ${shiftObj.range} · HD-${String(machine.id).padStart(2, '0')} · Bay ${machine.bay} · ${pool}`,
-      },
+      record: emergencyRecord,
       booking,
     });
   }
@@ -446,14 +507,23 @@ export class ClinicalIntakeComponent {
             <tr
               [class]="
                 'border-t align-middle ' +
-                (hasConcern(p)
+                (isEmergency(p) || hasConcern(p)
                   ? 'border-red-600 bg-red-100 text-red-950'
                   : showFormStatus() && p.nurseForm?.flagged
                     ? 'border-amber-200 bg-amber-50/40'
                     : 'border-slate-100')
               "
             >
-              <td [class]="'px-2 py-3 ' + (showFormStatus() && p.nurseForm?.flagged ? 'border-l-4 border-l-amber-500' : '')">
+              <td
+                [class]="
+                  'px-2 py-3 ' +
+                  (isEmergency(p)
+                    ? 'border-l-4 border-l-red-600'
+                    : showFormStatus() && p.nurseForm?.flagged
+                      ? 'border-l-4 border-l-amber-500'
+                      : '')
+                "
+              >
                 <a
                   [href]="'#patient-' + p.id"
                   [attr.aria-label]="'View ' + p.name + ', ' + p.id"
@@ -463,6 +533,13 @@ export class ClinicalIntakeComponent {
                   <span class="font-mono">{{ p.id }}</span>
                   <span class="font-semibold">{{ p.name }}</span>
                 </a>
+                @if (isEmergency(p)) {
+                  <div class="mt-1.5 flex justify-center">
+                    <span class="inline-flex items-center rounded-full border border-red-300 bg-red-600 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white shadow-xs">
+                      EMERGENCY
+                    </span>
+                  </div>
+                }
                 @if (showFormStatus() && p.nurseForm?.flagged) {
                   <div
                     class="mx-auto mt-1.5 flex max-w-44 items-start gap-1.5 rounded-xl border border-amber-200 bg-linear-to-r from-amber-50 to-orange-50/80 px-2.5 py-1.5 text-left shadow-xs"
@@ -557,6 +634,7 @@ export class OpdActionTableComponent {
   reqCount = (p: ClinicalRecord) => requiredClinicalReports(p).length;
   subCount = (p: ClinicalRecord) => submittedClinicalReports(p);
   criticalAlert = (p: ClinicalRecord) => patientCriticalAlert(p);
+  isEmergency = (p: ClinicalRecord) => p.pathway === 'Emergency';
   hasConcern = (p: ClinicalRecord) => Boolean(patientCriticalAlert(p) || p.complication?.trim());
 }
 
@@ -682,8 +760,8 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
                 </thead>
                 <tbody>
                   @for (p of visible(); track p.id) {
-                    <tr [class]="'border-t align-middle ' + (hasConcern(p) ? 'border-red-600 bg-red-100 text-red-950' : 'border-slate-100')">
-                      <td class="px-2 py-3">
+                    <tr [class]="'border-t align-middle ' + (isEmergency(p) || hasConcern(p) ? 'border-red-600 bg-red-100 text-red-950' : 'border-slate-100')">
+                      <td [class]="'px-2 py-3 ' + (isEmergency(p) ? 'border-l-4 border-l-red-600' : '')">
                         <a
                           [href]="'#patient-' + p.id"
                           (click)="$event.preventDefault(); selectedId.set(p.id)"
@@ -692,6 +770,13 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
                           <span class="font-semibold">{{ p.name }}</span>
                           <span class="mt-1 font-mono text-sm">{{ p.id }}</span>
                         </a>
+                        @if (isEmergency(p)) {
+                          <div class="mt-1.5 flex justify-center">
+                            <span class="inline-flex items-center rounded-full border border-red-300 bg-red-600 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white shadow-xs">
+                              EMERGENCY
+                            </span>
+                          </div>
+                        }
                       </td>
                       <td class="px-2 py-3">{{ p.age }}/{{ p.sex }}</td>
                       <td class="px-2 py-3 font-semibold">{{ reqCount(p) }}</td>
@@ -743,10 +828,16 @@ export class ClinicalWorklistComponent {
   selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
 
   actionRows = computed(() =>
-    this.state.clinicalRecords().filter(p => p.status === 'Awaiting Reports' || p.status === 'Pending Schedule')
+    this.state.clinicalRecords().filter(
+      p => p.status === 'Awaiting Reports' || p.status === 'Pending Schedule' || (p.pathway === 'Emergency' && p.status !== 'Completed')
+    )
   );
   doctorRows = computed(() =>
-    this.state.clinicalRecords().filter(p => ['Awaiting Reports', 'New Consultation', 'Reports Uploaded'].includes(p.status))
+    this.state.clinicalRecords().filter(
+      p =>
+        ['Awaiting Reports', 'New Consultation', 'Reports Uploaded'].includes(p.status) ||
+        (p.pathway === 'Emergency' && p.status !== 'Completed')
+    )
   );
 
   visible = computed(() => {
@@ -784,6 +875,7 @@ export class ClinicalWorklistComponent {
   reqCount = (p: ClinicalRecord) => requiredClinicalReports(p).length;
   subCount = (p: ClinicalRecord) => submittedClinicalReports(p);
   criticalAlert = (p: ClinicalRecord) => patientCriticalAlert(p);
+  isEmergency = (p: ClinicalRecord) => p.pathway === 'Emergency';
   hasConcern = (p: ClinicalRecord) => Boolean(patientCriticalAlert(p) || p.complication?.trim());
 }
 

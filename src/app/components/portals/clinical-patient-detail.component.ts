@@ -141,6 +141,11 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
           <h2 class="text-2xl font-semibold outline-none">{{ patient().name }}</h2>
           <span class="rounded-lg bg-white px-3 py-1 font-mono text-sm text-[#6B1D2F]">{{ patient().id }}</span>
           <app-clinical-status [status]="patient().status" />
+          @if (patient().pathway === 'Emergency') {
+            <span class="rounded-full border border-red-200 bg-red-600 px-3 py-1 text-xs font-bold tracking-wide text-white shadow-xs">
+              EMERGENCY
+            </span>
+          }
         </div>
         @if (nextSchedules().length) {
           <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-white/20 pt-3">

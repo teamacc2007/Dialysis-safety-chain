@@ -13,11 +13,13 @@ import {
   TOGGLE_BTN_ACTIVE_CLS,
   TOGGLE_BTN_IDLE_CLS,
   TOGGLE_GROUP_CLS,
+  machineBayGroup,
   machinePoolName,
   machineStatusGroup,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent } from '../shared/badge.component';
+import { BayFilterDropdownComponent } from '../shared/bay-filter-dropdown.component';
 import { IconComponent } from '../shared/icon.component';
 import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
 import { OpdActionTableComponent } from './clinical-worklist.component';
@@ -75,7 +77,7 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
 @Component({
   selector: 'app-quality-analytics',
   standalone: true,
-  imports: [FormsModule, BadgeComponent, IconComponent],
+  imports: [FormsModule, BadgeComponent, BayFilterDropdownComponent, IconComponent],
   template: `
     <div class="space-y-5">
       <!-- Interactive Filter Toolbar -->
@@ -110,6 +112,7 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
                 {{ pool }} ({{ poolMachineCount(pool) }})
               </button>
             }
+            <app-bay-filter-dropdown [value]="bayFilter()" (valueChange)="bayFilter.set($event)" />
           </div>
 
           <div class="flex flex-wrap items-end gap-3">
@@ -466,7 +469,7 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
             Machine Utilization Breakdown · {{ filteredMachines().length }}
           </h3>
           <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
-            {{ poolFilter() === 'All' ? 'All Pools' : poolFilter() }} · {{ statusFilter() === 'All' ? 'All Statuses' : statusFilter() }}
+            {{ poolFilter() === 'All' ? 'All Pools' : poolFilter() }} · {{ bayFilter() }} · {{ statusFilter() === 'All' ? 'All Statuses' : statusFilter() }}
           </span>
         </div>
 
@@ -521,6 +524,7 @@ export class QualityAnalyticsComponent {
   }));
 
   readonly poolFilter = signal<'All' | PoolGroup>('All');
+  readonly bayFilter = signal('All Bays');
   readonly statusFilter = signal<'All' | Status>('All');
   readonly shiftFilter = signal<'All' | ShiftCode>('All');
   readonly poolMetric = signal<'machines' | 'patients'>('machines');
@@ -529,12 +533,19 @@ export class QualityAnalyticsComponent {
   readonly hoveredStatusKey = signal('');
 
   readonly hasActiveFilter = computed(
-    () => this.poolFilter() !== 'All' || this.statusFilter() !== 'All' || this.shiftFilter() !== 'All'
+    () =>
+      this.poolFilter() !== 'All' ||
+      this.bayFilter() !== 'All Bays' ||
+      this.statusFilter() !== 'All' ||
+      this.shiftFilter() !== 'All'
   );
 
   readonly poolScopedMachines = computed(() => {
     const pf = this.poolFilter();
-    return this.state.machines().filter(m => pf === 'All' || machinePoolName(m.pool) === pf);
+    const bf = this.bayFilter();
+    return this.state
+      .machines()
+      .filter(m => (pf === 'All' || machinePoolName(m.pool) === pf) && (bf === 'All Bays' || machineBayGroup(m.id) === bf));
   });
 
   readonly filteredMachines = computed(() => {
@@ -717,6 +728,7 @@ export class QualityAnalyticsComponent {
 
   resetFilters(): void {
     this.poolFilter.set('All');
+    this.bayFilter.set('All Bays');
     this.statusFilter.set('All');
     this.shiftFilter.set('All');
   }

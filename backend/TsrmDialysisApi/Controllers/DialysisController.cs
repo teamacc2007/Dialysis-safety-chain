@@ -220,6 +220,9 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
         JsonElement? weeklyCleaning = blobs.TryGetValue("weekly_cleaning", out var wcJson)
             ? JsonSerializer.Deserialize<JsonElement>(wcJson)
             : null;
+        JsonElement? sopConfigs = blobs.TryGetValue("sop_configs", out var sopJson)
+            ? JsonSerializer.Deserialize<JsonElement>(sopJson)
+            : null;
 
         return Ok(new
         {
@@ -237,6 +240,7 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
             cleared,
             intakes,
             weeklyCleaning,
+            sopConfigs,
         });
     }
 
@@ -255,6 +259,7 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
         public List<string>? Cleared { get; set; }
         public List<string>? Intakes { get; set; }
         public JsonElement? WeeklyCleaning { get; set; }
+        public JsonElement? SopConfigs { get; set; }
     }
 
     [HttpPost("bootstrap/seed")]
@@ -273,6 +278,92 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
     {
         await ApplySyncAsync(payload);
         return Ok(new { ok = true, syncedAt = DateTime.UtcNow });
+    }
+
+    public class IntakeSubmitPayload
+    {
+        public JsonElement Record { get; set; }
+        public JsonElement? Booking { get; set; }
+    }
+
+    [HttpPost("patients/intake")]
+    public async Task<IActionResult> SubmitIntake([FromBody] IntakeSubmitPayload payload)
+    {
+        var rec = payload.Record;
+        if (rec.ValueKind != JsonValueKind.Object)
+        {
+            return BadRequest(new { ok = false, message = "Invalid patient booking payload." });
+        }
+
+        var id = Str(rec, "id").Trim();
+        if (string.IsNullOrEmpty(id))
+        {
+            return BadRequest(new { ok = false, message = "UHID / IPID is required." });
+        }
+
+        var attenderName = Str(rec, "attenderName").Trim();
+        if (string.IsNullOrEmpty(attenderName))
+        {
+            return BadRequest(new { ok = false, message = "Attender name is required." });
+        }
+
+        var attender = Str(rec, "attender").Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(attender, @"^[0-9]{10}$"))
+        {
+            return BadRequest(new { ok = false, message = "Attender mobile number must be a valid 10-digit number." });
+        }
+
+        var pathway = Str(rec, "pathway", "OPD").Trim();
+        var existingPatient = await db.Patients.FindAsync(id);
+        if (string.Equals(pathway, "Emergency", StringComparison.OrdinalIgnoreCase))
+        {
+            if (existingPatient is not null && string.Equals(existingPatient.Status, "In Session", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { ok = false, message = "This patient already has an active treatment." });
+            }
+        }
+
+        var patientEntity = ToPatientEntity(rec, id);
+        if (existingPatient is null)
+        {
+            db.Patients.Add(patientEntity);
+        }
+        else
+        {
+            db.Entry(existingPatient).CurrentValues.SetValues(patientEntity);
+            existingPatient.UpdatedAt = DateTime.UtcNow;
+        }
+
+        if (payload.Booking is { } bk && bk.ValueKind == JsonValueKind.Object)
+        {
+            var bookingId = Str(bk, "id").Trim();
+            if (!string.IsNullOrEmpty(bookingId))
+            {
+                var bookingEntity = new BookingEntity
+                {
+                    Id = bookingId,
+                    Date = Str(bk, "date"),
+                    Shift = Str(bk, "shift"),
+                    Machine = IntVal(bk, "machine"),
+                    Patient = Str(bk, "patient"),
+                    Status = StrOrNull(bk, "status") ?? "Confirmed",
+                    Dialyzer = StrOrNull(bk, "dialyzer"),
+                    Duration = IntOrNull(bk, "duration"),
+                };
+                var existingBooking = await db.Bookings.FindAsync(bookingId);
+                if (existingBooking is null)
+                {
+                    db.Bookings.Add(bookingEntity);
+                }
+                else
+                {
+                    db.Entry(existingBooking).CurrentValues.SetValues(bookingEntity);
+                }
+            }
+        }
+
+        await db.SaveChangesAsync();
+        return Ok(new { ok = true, id = patientEntity.Id, pathway });
     }
 
     [HttpGet("patients")]
@@ -657,21 +748,27 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
         {
             await UpsertBlobAsync("weekly_cleaning", wc.GetRawText());
         }
+        if (payload.SopConfigs is { } sop && sop.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
+        {
+            await UpsertBlobAsync("sop_configs", sop.GetRawText());
+        }
 
         await db.SaveChangesAsync();
     }
 
-    private async Task UpsertBlobAsync(string key, string valueJson)
+    private Task UpsertBlobAsync(string key, string valueJson)
     {
-        var curr = await db.StateBlobs.FindAsync(key);
-        if (curr is null)
-        {
-            db.StateBlobs.Add(new AppStateBlobEntity { Key = key, ValueJson = valueJson, UpdatedAt = DateTime.UtcNow });
-        }
-        else
-        {
-            curr.ValueJson = valueJson;
-            curr.UpdatedAt = DateTime.UtcNow;
-        }
+        return db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO app_state_blobs ("Key", "ValueJson", "UpdatedAt")
+            VALUES ({0}, CAST({1} AS jsonb), {2})
+            ON CONFLICT ("Key") DO UPDATE
+            SET "ValueJson" = EXCLUDED."ValueJson",
+                "UpdatedAt" = EXCLUDED."UpdatedAt"
+            """,
+            key,
+            valueJson,
+            DateTime.UtcNow
+        );
     }
 }

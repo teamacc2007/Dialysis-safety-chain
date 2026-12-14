@@ -270,9 +270,9 @@ import {
             @if (showPageHeader()) {
               <div [class]="'flex flex-wrap items-center justify-between gap-3 ' + (dashboardSessionDate() ? 'mb-3' : 'mb-6')">
                 <h1 class="text-2xl font-semibold tracking-tight">{{ pageHeading() }}</h1>
-                @if (state.role() === 'Admin' || dashboardSessionDate()) {
+                @if (state.role() === 'Admin' || (state.role() === 'Quality' && state.view() === 'Audit Logs') || dashboardSessionDate()) {
                   <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
-                    @if (state.role() === 'Admin') {
+                    @if (state.role() === 'Admin' || (state.role() === 'Quality' && state.view() === 'Audit Logs')) {
                       <button type="button" [class]="btnCls" (click)="state.exportLogs()">
                         <app-icon name="log" className="h-4 w-4" />
                         Export activity
@@ -349,7 +349,7 @@ import {
             @if (state.role() === 'Admin' && state.view() === 'Users') {
               <app-users-page />
             }
-            @if (state.role() === 'Admin' && state.view() === 'Audit Logs') {
+            @if (state.role() === 'Quality' && state.view() === 'Audit Logs') {
               <app-audit-work-history />
             }
 
@@ -419,7 +419,7 @@ import {
             @if (state.role() === 'Admin' && ['Analytics', 'Machine Floor'].includes(state.view())) {
               <app-machine-access-requests [admin]="true" (decide)="onAdminLockDecision($event)" />
             }
-            @if (state.role() === 'Admin' && state.view() === 'Settings') {
+            @if (state.role() === 'Quality' && state.view() === 'Settings') {
               <app-clinical-settings />
             }
 
@@ -866,29 +866,8 @@ export class App {
     this.state.raiseCleaningQuery(this.complaintDraft());
   }
 
-  onIntakeSubmit({ record, booking }: { record: ClinicalRecord; booking?: Booking }): void {
-    this.state.clinicalRecords.update(curr =>
-      curr.some(p => p.id === record.id) ? curr.map(p => (p.id === record.id ? { ...p, ...record } : p)) : [...curr, record]
-    );
-    if (booking) {
-      this.state.bookings.update(curr => [...curr, booking]);
-    }
+  onIntakeSubmit(_ev: { record: ClinicalRecord; booking?: Booking }): void {
     this.state.modal.set('');
-    this.state.addLog(
-      booking
-        ? record.pool === 'Isolation Group S'
-          ? 'Emergency bypass · Bridge slot allocated'
-          : 'Inpatient slot confirmed'
-        : 'Clinical intake registered',
-      `${record.id} · ${new Date().toLocaleString()}`
-    );
-    this.state.showToast(
-      booking
-        ? record.pool === 'Isolation Group S'
-          ? `Emergency allocation confirmed for ${record.name}.`
-          : `In-Patient booking confirmed for ${record.name}.`
-        : 'New Consultation forwarded to the Doctor Dashboard. Saved in this browser.'
-    );
   }
 
   onUpdateMachineStaff(staff: { technician: string; nurse: string; pgDoctor: string; jrDoctor: string }): void {

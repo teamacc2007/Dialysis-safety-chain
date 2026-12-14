@@ -31,6 +31,7 @@ import {
   QueryNotice,
   QueryPerson,
   Role,
+  SOPConfig,
   StaffQuery,
   Status,
   TechnicianAutoFetchSnapshot,
@@ -68,6 +69,36 @@ import {
   validOrderId,
 } from '../models/dialysis.models';
 import { downloadBrandedExcel } from '../utils/excel-export';
+
+const DEFAULT_SOP_CONFIG: SOPConfig = {
+  thermal: 'Thermal Citric Acid 85°C (45 mins)',
+  chemical: 'Peracetic Acid 0.2% (60 mins)',
+  disinfectant: 'Sodium Hypochlorite 1:100 (Bleach)',
+  contact: 10,
+  photos: true,
+  duration: 16,
+  distinct: true,
+};
+
+function loadInitialSopConfigs(): Record<string, SOPConfig> {
+  const map: Record<string, SOPConfig> = { 'tsr-clinical-sop-v1': { ...DEFAULT_SOP_CONFIG } };
+  if (typeof localStorage === 'undefined') return map;
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || (key !== 'tsr-clinical-sop-v1' && !key.startsWith('tsr-clinical-sop-machine-'))) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as Partial<SOPConfig>;
+      if (parsed && typeof parsed === 'object') {
+        map[key] = { ...DEFAULT_SOP_CONFIG, ...parsed };
+      }
+    }
+  } catch {
+    // Ignore storage read/parse error
+  }
+  return map;
+}
 
 function loadLocal<T>(key: string, initial: T, normalize?: (val: T) => T): T {
   try {
@@ -149,6 +180,7 @@ export class DialysisStateService {
   readonly weeklyCleaning = signal<WeeklyCleaningState>(
     loadLocal('tsr-weekly-cleaning-v1', DEFAULT_WEEKLY_CLEANING_STATE)
   );
+  readonly sopConfigs = signal<Record<string, SOPConfig>>(loadInitialSopConfigs());
 
   readonly queryPeople = computed<QueryPerson[]>(() => {
     const active = this.users().filter(u => u.status === 'Active');
@@ -355,6 +387,12 @@ export class DialysisStateService {
     effect(() => saveLocal('tsr-staff-queries-v1', this.queries()));
     effect(() => saveLocal('tsr-patient-reports-1024', this.patientReports()));
     effect(() => saveLocal('tsr-weekly-cleaning-v1', this.weeklyCleaning()));
+    effect(() => {
+      const map = this.sopConfigs();
+      for (const [key, cfg] of Object.entries(map)) {
+        saveLocal(key, cfg);
+      }
+    });
 
     effect(() => {
       const snapshot = this.buildBackendPayload();
@@ -393,6 +431,7 @@ export class DialysisStateService {
       cleared: this.cleared(),
       intakes: this.intakes(),
       weeklyCleaning: this.weeklyCleaning(),
+      sopConfigs: this.sopConfigs(),
     };
   }
 
@@ -449,6 +488,15 @@ export class DialysisStateService {
                 ...(data.weeklyCleaning.config || {}),
               },
             });
+          }
+          if (data.sopConfigs && typeof data.sopConfigs === 'object') {
+            const nextMap: Record<string, SOPConfig> = { ...this.sopConfigs() };
+            for (const [k, v] of Object.entries(data.sopConfigs as Record<string, Partial<SOPConfig>>)) {
+              if (v && typeof v === 'object') {
+                nextMap[k] = { ...DEFAULT_SOP_CONFIG, ...v };
+              }
+            }
+            this.sopConfigs.set(nextMap);
           }
         } finally {
           this.hydratingFromBackend = false;
@@ -632,6 +680,15 @@ export class DialysisStateService {
     const r = this.role();
     const userCode = r ? `${r.slice(0, 3).toUpperCase()}-001` : 'SYS-001';
     this.logs.update(a => [{ time: new Date().toLocaleTimeString('en-GB'), user: userCode, action, detail }, ...a]);
+  }
+
+  getSopConfig(key: string): SOPConfig {
+    const map = this.sopConfigs();
+    return map[key] || map['tsr-clinical-sop-v1'] || DEFAULT_SOP_CONFIG;
+  }
+
+  saveSopConfig(key: string, next: SOPConfig): void {
+    this.sopConfigs.update(curr => ({ ...curr, [key]: { ...DEFAULT_SOP_CONFIG, ...next } }));
   }
 
   updateMachineStatus(id: number, next: Status): boolean {
@@ -1280,9 +1337,74 @@ export class DialysisStateService {
       assignedMachineId: booking.machine,
       assignedShift,
     });
-    this.bookings.update(curr => [...curr, booking]);
+    this.bookings.update(curr =>
+      curr.some(b => b.id === booking.id) ? curr.map(b => (b.id === booking.id ? booking : b)) : [...curr, booking]
+    );
     this.addLog('Dialysis slot reserved', booking.id);
     this.showToast(`Dialysis slot successfully confirmed for ${record.name}.`);
+  }
+
+  async submitIntake(record: ClinicalRecord, booking?: Booking): Promise<{ ok: boolean; error?: string }> {
+    const attenderName = (record.attenderName || '').trim();
+    const attender = (record.attender || '').trim();
+    if (!attenderName) {
+      return { ok: false, error: 'Attender name is required.' };
+    }
+    if (!/^[0-9]{10}$/.test(attender)) {
+      return { ok: false, error: 'Attender mobile number must be a valid 10-digit number.' };
+    }
+
+    const cleanRecord: ClinicalRecord = {
+      ...record,
+      attenderName,
+      attender,
+    };
+
+    if (typeof fetch !== 'undefined') {
+      try {
+        const res = await fetch('/api/patients/intake', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ record: cleanRecord, booking }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status >= 400 && res.status < 500) {
+          return { ok: false, error: data?.message || 'Booking validation failed.' };
+        }
+        if (!res.ok) {
+          return { ok: false, error: 'Unable to save booking to database.' };
+        }
+      } catch {
+        // Offline fallback when API is unreachable
+      }
+    }
+
+    this.clinicalRecords.update(curr =>
+      curr.some(p => p.id === cleanRecord.id)
+        ? curr.map(p => (p.id === cleanRecord.id ? { ...p, ...cleanRecord } : p))
+        : [...curr, cleanRecord]
+    );
+    if (booking) {
+      this.bookings.update(curr =>
+        curr.some(b => b.id === booking.id) ? curr.map(b => (b.id === booking.id ? booking : b)) : [...curr, booking]
+      );
+    }
+    this.addLog(
+      booking
+        ? cleanRecord.pathway === 'Emergency' || cleanRecord.pool === 'Isolation Group S'
+          ? 'Emergency bypass · Bridge slot allocated'
+          : 'Inpatient slot confirmed'
+        : 'Clinical intake registered',
+      `${cleanRecord.id} · ${new Date().toLocaleString()}`
+    );
+    this.showToast(
+      booking
+        ? cleanRecord.pathway === 'Emergency' || cleanRecord.pool === 'Isolation Group S'
+          ? `Emergency allocation confirmed for ${cleanRecord.name}.`
+          : `In-Patient booking confirmed for ${cleanRecord.name}.`
+        : 'New Consultation forwarded to the Doctor Dashboard.'
+    );
+    return { ok: true };
   }
 
   reviewMachine(id: number): void {

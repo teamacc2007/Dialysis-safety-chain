@@ -15,6 +15,7 @@ import {
   createSessionId,
   freeSchedulingMachines,
   localDateKey,
+  machineBayGroup,
   machinePoolName,
   nextSessionSequence,
   patientNextSchedules,
@@ -26,6 +27,7 @@ import {
   validDemographics,
   validVitals,
 } from '../../models/dialysis.models';
+import { BayFilterDropdownComponent } from './bay-filter-dropdown.component';
 import { DialogComponent } from './dialog.component';
 import { IconComponent } from './icon.component';
 
@@ -90,7 +92,7 @@ export class MonthYearSelectorsComponent {
 @Component({
   selector: 'app-session-selection-popup',
   standalone: true,
-  imports: [DialogComponent, IconComponent],
+  imports: [DialogComponent, IconComponent, BayFilterDropdownComponent],
   template: `
     <app-dialog title="Select Machine & Session" [wide]="true" (close)="close.emit()">
       <div class="space-y-4">
@@ -106,8 +108,19 @@ export class MonthYearSelectorsComponent {
             One patient, one machine default pre-selected{{ defaultMachineId() ? ' · HD-' + pad2(defaultMachineId()!) : '' }}{{ defaultShift() ? ' · ' + shiftName(defaultShift()!) + ' Shift' : '' }}. You can reselect another machine or session if needed.
           </p>
         }
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Machines ({{ visibleMachines().length }})
+          </span>
+          <app-bay-filter-dropdown align="right" [value]="bay()" (valueChange)="bay.set($event)" />
+        </div>
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5">
-          @for (m of eligibleMachines(); track m.id) {
+          @if (!visibleMachines().length) {
+            <p class="col-span-full rounded-lg border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-600">
+              No eligible machines in {{ bay() }}.
+            </p>
+          }
+          @for (m of visibleMachines(); track m.id) {
             <button
               type="button"
               [disabled]="!machineShiftCount(m.id)"
@@ -171,6 +184,7 @@ export class SessionSelectionPopupComponent implements OnInit {
 
   readonly selectedMachine = signal('');
   readonly selectedShift = signal('');
+  readonly bay = signal('All Bays');
   readonly defaultNotice = signal('');
   readonly shifts = CLINICAL_SHIFTS;
   readonly primaryCls = PRIMARY_CLS;
@@ -216,6 +230,11 @@ export class SessionSelectionPopupComponent implements OnInit {
   readonly eligibleMachines = computed(() =>
     this.machines().filter(m => poolMachineIds(this.pool()).includes(m.id))
   );
+
+  readonly visibleMachines = computed(() => {
+    const b = this.bay();
+    return this.eligibleMachines().filter(m => b === 'All Bays' || machineBayGroup(m.id) === b);
+  });
 
   poolLabel = () => schedulingPoolLabel(this.pool());
   formattedDate = () => {

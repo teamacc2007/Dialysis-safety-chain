@@ -714,14 +714,14 @@ export const NAVIGATION: Record<Role, [string, string][]> = {
     ['Patients', 'users'],
     ['Users', 'users'],
     ['Queries', 'log'],
-    ['Audit Logs', 'log'],
-    ['Settings', 'settings'],
   ],
   Quality: [
     ['Dashboard', 'calendar'],
     ['Analytics', 'chart'],
     ['Cleaning Verification', 'shield'],
     ['Patient Profiles', 'users'],
+    ['Audit Logs', 'log'],
+    ['Settings', 'settings'],
   ],
   OPD: [
     ['Dashboard', 'calendar'],
@@ -759,6 +759,11 @@ export const NAVIGATION: Record<Role, [string, string][]> = {
 
 export const PATIENTS = ['R. Krishnan', 'M. Lakshmi', 'S. Kumar', 'A. Fathima'];
 export const MACHINE_GROUP_NAMES = ['Positive', 'Negative', 'Bridge'] as const;
+export const BAY_FILTER_OPTIONS = ['All Bays', 'Bay 1', 'Bay 2', 'Bay 3', 'Bay 4', 'Bay 5', 'Bay 6', 'Bay 7'] as const;
+
+export function machineBayGroup(machineId: number): string {
+  return `Bay ${Math.ceil(machineId / 4)}`;
+}
 
 export function machinePoolName(pool: string): string {
   if (['HCV', 'HBV', 'HCV Pool PC', 'HBV Isolation PB', 'Positive'].includes(pool)) return 'Positive';
@@ -1401,7 +1406,7 @@ export function normalizeClinicalRecords(records: ClinicalRecord[]): ClinicalRec
       record.vitalsRecordedAt = undefined;
     }
     const demoVitals = queueSeed?.vitals || CLINICAL_SEEDS.find(seed => seed.id === record.id)?.vitals;
-    if (record.status !== 'New Consultation' && record.vitalsSource !== 'Doctor' && record.vitalsSource !== 'Nurse' && !validVitals(record.vitals) && demoVitals) {
+    if (record.pathway !== 'Emergency' && record.status !== 'New Consultation' && record.vitalsSource !== 'Doctor' && record.vitalsSource !== 'Nurse' && !validVitals(record.vitals) && demoVitals) {
       record.vitals = demoVitals;
       record.vitalsSource = 'Demo';
     }
