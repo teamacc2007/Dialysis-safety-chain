@@ -22,8 +22,10 @@ import {
   FormStepBarComponent,
   INVALID_FIELD_CLS,
   focusFirstInvalidField,
+  getSplitPart,
   isBlankValue,
   scrollToStepTop,
+  setSplitPart,
 } from '../shared/form-step-helpers';
 import { IconComponent } from '../shared/icon.component';
 
@@ -744,7 +746,7 @@ function buildInitialTechnicianForm(
                 <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
                   <tr>
                     <th class="px-3 py-2.5">CHECK BEFORE START</th>
-                    <th class="px-3 py-2.5">Result (Y/N/NA), time / exception</th>
+                    <th class="px-3 py-2.5">Result (Y/N/NA), Time &amp; Exception</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -793,18 +795,30 @@ function buildInitialTechnicianForm(
                           <div class="min-w-44 flex-1">
                             <input
                               type="text"
-                              [attr.aria-label]="row.label + ' time / exception'"
+                              [attr.aria-label]="row.label + ' time'"
                               [disabled]="isFrozen()"
                               [readOnly]="isFrozen()"
                               [class]="cellFieldCls('sectionC', row.timeException)"
                               [attr.data-invalid]="showError('sectionC', row.timeException) ? 'true' : null"
-                              [ngModel]="row.timeException"
-                              (ngModelChange)="updatePreUseTimeException(i, $event)"
-                              placeholder="Time / exception"
+                              [ngModel]="part(row.timeException, 0)"
+                              (ngModelChange)="updatePreUseTimeException(i, joinPart(row.timeException, 0, $event, 2))"
+                              placeholder="Time"
                             />
                             @if (showError('sectionC', row.timeException)) {
                               <span class="mt-0.5 block text-[11px] font-medium text-red-600">Required</span>
                             }
+                          </div>
+                          <div class="min-w-36 flex-1">
+                            <input
+                              type="text"
+                              [attr.aria-label]="row.label + ' exception'"
+                              [disabled]="isFrozen()"
+                              [readOnly]="isFrozen()"
+                              [class]="cellFieldCls('sectionC', row.timeException)"
+                              [ngModel]="part(row.timeException, 1)"
+                              (ngModelChange)="updatePreUseTimeException(i, joinPart(row.timeException, 1, $event, 2))"
+                              placeholder="Exception"
+                            />
                           </div>
                         </div>
                       </td>
@@ -1331,6 +1345,9 @@ export class TechnicianPatientFormComponent {
       return next;
     });
   }
+
+  readonly part = getSplitPart;
+  readonly joinPart = setSplitPart;
 
   updatePreUseTimeException(index: number, value: string): void {
     if (this.isFrozen()) return;

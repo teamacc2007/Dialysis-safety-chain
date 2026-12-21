@@ -32,11 +32,13 @@ import { DialogComponent } from '../shared/dialog.component';
 import {
   focusFirstInvalidField,
   FormStepBarComponent,
+  getSplitPart,
   ICON_ADD_BTN_CLS,
   ICON_REMOVE_BTN_CLS,
   INVALID_FIELD_CLS,
   isBlankValue,
   scrollToStepTop,
+  setSplitPart,
 } from '../shared/form-step-helpers';
 import { IconComponent } from '../shared/icon.component';
 
@@ -486,17 +488,28 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-              Primary renal diagnosis / CKD cause
+              Primary renal diagnosis
               @let errPrimaryDx = showError(isBlank(form().primaryRenalDiagnosis));
               <input
                 [disabled]="isFrozen()"
                 [attr.data-invalid]="errPrimaryDx ? 'true' : null"
                 [class]="fieldCls(inputCls, errPrimaryDx)"
-                placeholder="e.g. Diabetic nephropathy / HTN nephrosclerosis"
-                [ngModel]="form().primaryRenalDiagnosis"
-                (ngModelChange)="setField('primaryRenalDiagnosis', $event)"
+                placeholder="e.g. Diabetic nephropathy"
+                [ngModel]="part(form().primaryRenalDiagnosis, 0)"
+                (ngModelChange)="setPart('primaryRenalDiagnosis', 0, $event, 2)"
               />
               @if (errPrimaryDx) { <p class="text-xs font-medium text-red-700">Required</p> }
+            </label>
+
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              CKD cause
+              <input
+                [disabled]="isFrozen()"
+                [class]="fieldCls(inputCls, false)"
+                placeholder="e.g. HTN nephrosclerosis"
+                [ngModel]="part(form().primaryRenalDiagnosis, 1)"
+                (ngModelChange)="setPart('primaryRenalDiagnosis', 1, $event, 2)"
+              />
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -520,45 +533,89 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-              Diabetes / hypertension / cardiovascular disease
+              Diabetes
               @let errComorb = showError(isBlank(form().comorbidities));
               <input
                 [disabled]="isFrozen()"
                 [attr.data-invalid]="errComorb ? 'true' : null"
                 [class]="fieldCls(inputCls, errComorb)"
-                placeholder="e.g. T2DM (10 yrs), HTN, CAD"
-                [ngModel]="form().comorbidities"
-                (ngModelChange)="setField('comorbidities', $event)"
+                placeholder="e.g. T2DM (10 yrs) or No"
+                [ngModel]="part(form().comorbidities, 0)"
+                (ngModelChange)="setPart('comorbidities', 0, $event, 3)"
               />
               @if (errComorb) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-              Other comorbidities / immunosuppression
+              Hypertension
+              <input
+                [disabled]="isFrozen()"
+                [class]="fieldCls(inputCls, false)"
+                placeholder="e.g. HTN (5 yrs) or No"
+                [ngModel]="part(form().comorbidities, 1)"
+                (ngModelChange)="setPart('comorbidities', 1, $event, 3)"
+              />
+            </label>
+
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              Cardiovascular disease
+              <input
+                [disabled]="isFrozen()"
+                [class]="fieldCls(inputCls, false)"
+                placeholder="e.g. CAD or No"
+                [ngModel]="part(form().comorbidities, 2)"
+                (ngModelChange)="setPart('comorbidities', 2, $event, 3)"
+              />
+            </label>
+
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              Other comorbidities
               @let errOtherComorb = showError(isBlank(form().otherComorbidities));
               <input
                 [disabled]="isFrozen()"
                 [attr.data-invalid]="errOtherComorb ? 'true' : null"
                 [class]="fieldCls(inputCls, errOtherComorb)"
-                placeholder="e.g. Hypothyroid, steroids, none"
-                [ngModel]="form().otherComorbidities"
-                (ngModelChange)="setField('otherComorbidities', $event)"
+                placeholder="e.g. Hypothyroid or None"
+                [ngModel]="part(form().otherComorbidities, 0)"
+                (ngModelChange)="setPart('otherComorbidities', 0, $event, 2)"
               />
               @if (errOtherComorb) { <p class="text-xs font-medium text-red-700">Required</p> }
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-              Allergies / previous adverse reactions
+              Immunosuppression
+              <input
+                [disabled]="isFrozen()"
+                [class]="fieldCls(inputCls, false)"
+                placeholder="e.g. Steroids or None"
+                [ngModel]="part(form().otherComorbidities, 1)"
+                (ngModelChange)="setPart('otherComorbidities', 1, $event, 2)"
+              />
+            </label>
+
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              Allergies
               @let errAllergies = showError(isBlank(form().allergies));
               <input
                 [disabled]="isFrozen()"
                 [attr.data-invalid]="errAllergies ? 'true' : null"
                 [class]="fieldCls(inputCls, errAllergies)"
-                placeholder="Drug, latex, dialyser membrane reactions or Nil"
-                [ngModel]="form().allergies"
-                (ngModelChange)="setField('allergies', $event)"
+                placeholder="Drug, latex, dialyser or Nil"
+                [ngModel]="part(form().allergies, 0)"
+                (ngModelChange)="setPart('allergies', 0, $event, 2)"
               />
               @if (errAllergies) { <p class="text-xs font-medium text-red-700">Required</p> }
+            </label>
+
+            <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+              Previous adverse reactions
+              <input
+                [disabled]="isFrozen()"
+                [class]="fieldCls(inputCls, false)"
+                placeholder="Membrane reaction or Nil"
+                [ngModel]="part(form().allergies, 1)"
+                (ngModelChange)="setPart('allergies', 1, $event, 2)"
+              />
             </label>
 
             <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -848,17 +905,32 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                  Thrill / bruit at AVF
+                  Thrill at AVF
                   @let errThrill = showError(isBlank(form().accessThrillBruit));
-                  <input [disabled]="isFrozen()" [attr.data-invalid]="errThrill ? 'true' : null" [class]="fieldCls(inputCls, errThrill)" [ngModel]="form().accessThrillBruit" (ngModelChange)="setField('accessThrillBruit', $event)" placeholder="Strong thrill & bruit / Weak / NA" />
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errThrill ? 'true' : null" [class]="fieldCls(inputCls, errThrill)" [ngModel]="part(form().accessThrillBruit, 0)" (ngModelChange)="setPart('accessThrillBruit', 0, $event, 2)" placeholder="Strong / Weak / NA" />
                   @if (errThrill) { <p class="text-xs font-medium text-red-700">Required</p> }
                 </label>
 
-                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700 md:col-span-2 lg:col-span-3">
-                  Prior infections / Thrombosis / Interventions
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Bruit at AVF
+                  <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().accessThrillBruit, 1)" (ngModelChange)="setPart('accessThrillBruit', 1, $event, 2)" placeholder="Audible / Weak / NA" />
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Prior infections
                   @let errPriorAcc = showError(isBlank(form().priorAccessEvents));
-                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPriorAcc ? 'true' : null" [class]="fieldCls(inputCls, errPriorAcc)" [ngModel]="form().priorAccessEvents" (ngModelChange)="setField('priorAccessEvents', $event)" placeholder="History of thrombosis, fistuloplasty, exit-site infection or Nil" />
+                  <input [disabled]="isFrozen()" [attr.data-invalid]="errPriorAcc ? 'true' : null" [class]="fieldCls(inputCls, errPriorAcc)" [ngModel]="part(form().priorAccessEvents, 0)" (ngModelChange)="setPart('priorAccessEvents', 0, $event, 3)" placeholder="Exit-site infection or Nil" />
                   @if (errPriorAcc) { <p class="text-xs font-medium text-red-700">Required</p> }
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Thrombosis
+                  <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().priorAccessEvents, 1)" (ngModelChange)="setPart('priorAccessEvents', 1, $event, 3)" placeholder="Thrombosis history or Nil" />
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Interventions
+                  <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().priorAccessEvents, 2)" (ngModelChange)="setPart('priorAccessEvents', 2, $event, 3)" placeholder="Fistuloplasty or Nil" />
                 </label>
               </div>
             </div>
@@ -919,17 +991,32 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
 
             <div class="grid gap-4 md:grid-cols-2">
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                Pre-dialysis access site check (infection signs / tenderness)
+                Access site (AVF / AVG / CVC)
                 @let errPreAcc = showError(isBlank(form().preDialysisAccessCheck));
-                <input [disabled]="isFrozen()" [attr.data-invalid]="errPreAcc ? 'true' : null" [class]="fieldCls(inputCls, errPreAcc)" [ngModel]="form().preDialysisAccessCheck" (ngModelChange)="setField('preDialysisAccessCheck', $event)" placeholder="Clean, dry, no erythema / swelling / discharge" />
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errPreAcc ? 'true' : null" [class]="fieldCls(inputCls, errPreAcc)" [ngModel]="part(form().preDialysisAccessCheck, 0)" (ngModelChange)="setPart('preDialysisAccessCheck', 0, $event, 2)" placeholder="Clean, dry, intact" />
                 @if (errPreAcc) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                Pain score / site / onset
+                Infection signs
+                <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().preDialysisAccessCheck, 1)" (ngModelChange)="setPart('preDialysisAccessCheck', 1, $event, 2)" placeholder="No erythema / swelling / discharge" />
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Pain score
                 @let errPain = showError(isBlank(form().painScoreSiteOnset));
-                <input [disabled]="isFrozen()" [attr.data-invalid]="errPain ? 'true' : null" [class]="fieldCls(inputCls, errPain)" [ngModel]="form().painScoreSiteOnset" (ngModelChange)="setField('painScoreSiteOnset', $event)" placeholder="e.g. 0/10, no acute pain" />
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errPain ? 'true' : null" [class]="fieldCls(inputCls, errPain)" [ngModel]="part(form().painScoreSiteOnset, 0)" (ngModelChange)="setPart('painScoreSiteOnset', 0, $event, 3)" placeholder="e.g. 0/10" />
                 @if (errPain) { <p class="text-xs font-medium text-red-700">Required</p> }
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Pain site
+                <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().painScoreSiteOnset, 1)" (ngModelChange)="setPart('painScoreSiteOnset', 1, $event, 3)" placeholder="Site or Nil" />
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Pain onset
+                <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().painScoreSiteOnset, 2)" (ngModelChange)="setPart('painScoreSiteOnset', 2, $event, 3)" placeholder="Onset or Nil" />
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -1288,10 +1375,20 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
 
             <div class="grid gap-4 md:grid-cols-2">
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                Access haemostasis / bleeding / site status
+                Access haemostasis
                 @let errAccHaem = showError(isBlank(form().accessHaemostasis));
-                <input [disabled]="isFrozen()" [attr.data-invalid]="errAccHaem ? 'true' : null" [class]="fieldCls(inputCls, errAccHaem)" [ngModel]="form().accessHaemostasis" (ngModelChange)="setField('accessHaemostasis', $event)" placeholder="Haemostasis achieved, thrill present, dressing dry" />
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errAccHaem ? 'true' : null" [class]="fieldCls(inputCls, errAccHaem)" [ngModel]="part(form().accessHaemostasis, 0)" (ngModelChange)="setPart('accessHaemostasis', 0, $event, 3)" placeholder="Haemostasis achieved" />
                 @if (errAccHaem) { <p class="text-xs font-medium text-red-700">Required</p> }
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Bleeding
+                <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().accessHaemostasis, 1)" (ngModelChange)="setPart('accessHaemostasis', 1, $event, 3)" placeholder="No bleeding / dressing dry" />
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Access site status
+                <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().accessHaemostasis, 2)" (ngModelChange)="setPart('accessHaemostasis', 2, $event, 3)" placeholder="Thrill present, intact" />
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -1356,17 +1453,27 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                Next HD date/time / transport instructions
+                Next HD time
                 @let errNextHd = showError(isBlank(form().nextHdInstructions));
-                <input [disabled]="isFrozen()" [attr.data-invalid]="errNextHd ? 'true' : null" [class]="fieldCls(inputCls, errNextHd)" [ngModel]="form().nextHdInstructions" (ngModelChange)="setField('nextHdInstructions', $event)" placeholder="Next slot, wheelchair / ambulance if needed" />
+                <input [disabled]="isFrozen()" [attr.data-invalid]="errNextHd ? 'true' : null" [class]="fieldCls(inputCls, errNextHd)" [ngModel]="part(form().nextHdInstructions, 0)" (ngModelChange)="setPart('nextHdInstructions', 0, $event, 2)" placeholder="Next slot / time" />
                 @if (errNextHd) { <p class="text-xs font-medium text-red-700">Required</p> }
               </label>
 
-              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700 md:col-span-2">
-                Patient / caregiver advice and return precautions
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Transport instructions
+                <input [disabled]="isFrozen()" [class]="fieldCls(inputCls, false)" [ngModel]="part(form().nextHdInstructions, 1)" (ngModelChange)="setPart('nextHdInstructions', 1, $event, 2)" placeholder="Wheelchair / ambulance if needed" />
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Patient / caregiver advice
                 @let errAdvice = showError(isBlank(form().patientAdvice));
-                <textarea [disabled]="isFrozen()" [attr.data-invalid]="errAdvice ? 'true' : null" [class]="fieldCls(inputCls + ' min-h-20 py-2.5', errAdvice)" [ngModel]="form().patientAdvice" (ngModelChange)="setField('patientAdvice', $event)" placeholder="Fluid restriction, AVF care, bleeding/fever emergency return advice"></textarea>
+                <textarea [disabled]="isFrozen()" [attr.data-invalid]="errAdvice ? 'true' : null" [class]="fieldCls(inputCls + ' min-h-20 py-2.5', errAdvice)" [ngModel]="part(form().patientAdvice, 0)" (ngModelChange)="setPart('patientAdvice', 0, $event, 2)" placeholder="Fluid restriction, AVF care"></textarea>
                 @if (errAdvice) { <p class="text-xs font-medium text-red-700">Required</p> }
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Return precautions
+                <textarea [disabled]="isFrozen()" [class]="fieldCls(inputCls + ' min-h-20 py-2.5', false)" [ngModel]="part(form().patientAdvice, 1)" (ngModelChange)="setPart('patientAdvice', 1, $event, 2)" placeholder="Bleeding / fever emergency return advice"></textarea>
               </label>
             </div>
 
@@ -2164,9 +2271,19 @@ export class NursePatientFormComponent {
     return formatDateTimeDDMMYYYY(iso);
   }
 
+  readonly part = getSplitPart;
+
   setField<K extends keyof NurseFormData>(key: K, value: NurseFormData[K]): void {
     if (this.isFrozen()) return;
     this.form.update(curr => ({ ...curr, [key]: value }));
+  }
+
+  setPart(key: keyof NurseFormData, index: number, value: string, total: number): void {
+    if (this.isFrozen()) return;
+    this.form.update(curr => ({
+      ...curr,
+      [key]: setSplitPart(curr[key] as string | undefined, index, value, total),
+    }));
   }
 
   updateRow(

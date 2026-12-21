@@ -107,6 +107,120 @@ import {
   template: `
     @if (!state.role()) {
       <app-login />
+    } @else if (state.role() === 'Patient') {
+      <!-- PATIENT PORTAL: DEDICATED MOBILE APP SHELL -->
+      <div class="flex min-h-dvh w-full justify-center bg-[#f3edf1] bg-[radial-gradient(ellipse_at_top,#f8eef3_0%,#ede3e9_100%)] font-sans text-[#243040] antialiased sm:py-4">
+        <div class="relative flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[#faf8fa] shadow-[0_18px_50px_-14px_rgba(70,20,36,0.28)] sm:h-[calc(100dvh-2rem)] sm:max-h-[900px] sm:rounded-[2.25rem] sm:border sm:border-[#e3d2da]">
+          <!-- Mobile App Top Bar -->
+          <header class="shrink-0 border-b border-[#ece1e6] bg-white/95 px-4 pb-2.5 pt-3 backdrop-blur-xl">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2.5">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-[#7b233a] to-[#561626] text-white shadow-sm">
+                  <app-brand-logo className="h-5 w-5" />
+                </span>
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-bold leading-tight text-[#243040]">
+                    {{ pageHeading() }}
+                  </p>
+                  <p class="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-500 tabular-nums">
+                    <span>{{ liveDate() }}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="font-mono text-[#6B1D2F]">{{ liveTime() }}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex shrink-0 items-center gap-1.5">
+                <label
+                  title="Switch language"
+                  class="flex h-9 cursor-pointer items-center gap-1 rounded-full border border-[#e6d8de] bg-[#faf4f6] px-2 text-[11px] font-semibold text-[#6B1D2F]"
+                >
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Tamil language"
+                    [ngModel]="state.patientLanguage() === 'ta'"
+                    (ngModelChange)="state.patientLanguage.set($event ? 'ta' : 'en')"
+                    class="peer sr-only"
+                  />
+                  <span>{{ state.patientLanguage() === 'ta' ? 'தமிழ்' : 'EN' }}</span>
+                </label>
+                <app-notification-bell [extra]="patientNotificationExtras()" />
+                <button
+                  type="button"
+                  [attr.aria-label]="state.pt('Log Out', 'வெளியேறு')"
+                  [title]="state.pt('Log Out', 'வெளியேறு')"
+                  (click)="state.logout()"
+                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e6d8de] bg-white text-[#6B1D2F] transition hover:bg-[#faf0f3] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer"
+                >
+                  <app-icon name="logout" className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <!-- Scrollable Mobile App Body -->
+          <main class="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-4 [&_h1]:tracking-tight [&_h2]:tracking-tight">
+            @if (state.view() === 'My Passport') {
+              <app-patient-passport />
+            }
+            @if (['Scheduled Dialysis', 'Pending Test', 'History'].includes(state.view())) {
+              <app-patient-pages />
+            }
+
+            <footer class="mt-6 pb-1 text-center text-[11px] text-slate-400">
+              TSRMMCHRC · {{ state.pt('Renal Care Unit', 'சிறுநீரக பராமரிப்பு பிரிவு') }}
+            </footer>
+          </main>
+
+          <!-- Mobile App Bottom Tab Navigation -->
+          <nav
+            [attr.aria-label]="state.pt('Patient navigation', 'நோயாளர் வழிசெலுத்தல்')"
+            class="shrink-0 border-t border-[#eadce2] bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl"
+          >
+            <div class="grid grid-cols-4 gap-1">
+              @for (item of navItems(); track item[0]) {
+                @let active = state.view() === item[0];
+                @let showPendingBadge = item[0] === 'Pending Test' && state.pendingTestCount() > 0;
+                <button
+                  type="button"
+                  [attr.aria-current]="active ? 'page' : null"
+                  [attr.aria-label]="
+                    showPendingBadge
+                      ? state.patientNavLabel(item[0]) + ', ' + state.pendingTestCount() + ' ' + state.pt('pending', 'நிலுவை')
+                      : state.patientNavLabel(item[0])
+                  "
+                  (click)="state.go(item[0])"
+                  [class]="
+                    'relative flex flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                    (active ? 'text-[#6B1D2F]' : 'text-slate-500 hover:text-slate-700')
+                  "
+                >
+                  <span
+                    [class]="
+                      'relative flex h-8 w-12 items-center justify-center rounded-full transition ' +
+                      (active ? 'bg-[#f6e8ed] text-[#6B1D2F]' : 'bg-transparent')
+                    "
+                  >
+                    <app-icon [name]="item[1]" className="h-[19px] w-[19px]" />
+                    @if (showPendingBadge) {
+                      <span class="absolute right-1.5 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                        {{ state.pendingTestCount() }}
+                      </span>
+                    }
+                  </span>
+                  <span [class]="'max-w-full truncate text-[11px] leading-tight ' + (active ? 'font-bold' : 'font-medium')">
+                    {{ patientTabLabel(item[0]) }}
+                  </span>
+                </button>
+              }
+            </div>
+          </nav>
+        </div>
+
+        <!-- Notification Panel (works smoothly on mobile width) -->
+        <app-notification-panel [extra]="patientNotificationExtras()" />
+      </div>
     } @else {
       <div class="relative isolate min-h-screen overflow-x-hidden bg-[#f8f7f9] bg-[radial-gradient(ellipse_at_top_right,#f5eaf0_0%,transparent_48%)] font-sans text-[#243040] antialiased">
         <app-decorative-waves />
@@ -809,6 +923,16 @@ export class App implements OnDestroy {
     if (v === 'Analytics') return 'Analytics';
     return this.state.role() === 'Patient' ? this.state.patientNavLabel(v) : v;
   });
+
+  patientTabLabel(label: string): string {
+    const map: Record<string, string> = {
+      'My Passport': this.state.pt('Passport', 'பாஸ்போர்ட்'),
+      'Scheduled Dialysis': this.state.pt('Schedule', 'அட்டவணை'),
+      'Pending Test': this.state.pt('Tests', 'பரிசோதனை'),
+      History: this.state.pt('History', 'வரலாறு'),
+    };
+    return map[label] || label;
+  }
 
   readonly overviewKpis = computed<[string, string | number, string, string][]>(() => {
     const machines = this.state.machines();

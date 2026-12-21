@@ -14,6 +14,24 @@ export function isBlankValue(val: unknown): boolean {
   return String(val ?? '').trim().length === 0;
 }
 
+export function getSplitPart(raw: string | undefined | null, index: number): string {
+  const text = String(raw ?? '');
+  if (!text) return '';
+  if (!text.includes(' / ')) return index === 0 ? text : '';
+  return text.split(' / ')[index] ?? '';
+}
+
+export function setSplitPart(raw: string | undefined | null, index: number, value: string, total: number): string {
+  const existing = String(raw ?? '');
+  const parts = existing.includes(' / ')
+    ? existing.split(' / ').slice(0, total)
+    : Array.from({ length: total }, (_, i) => (i === 0 ? existing : ''));
+  while (parts.length < total) parts.push('');
+  parts[index] = value.replace(/\s*\/\s*/g, ', ');
+  if (parts.every(p => !p.trim())) return '';
+  return parts.join(' / ');
+}
+
 export function scrollToStepTop(host: HTMLElement | null | undefined): void {
   if (!host) return;
   setTimeout(() => {

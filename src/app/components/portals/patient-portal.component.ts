@@ -1,16 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  BTN_CLS,
   Booking,
   CLINICAL_SHIFTS,
-  INPUT_CLS,
-  PANEL_CLS,
   PATIENT_PROFILES,
-  PRIMARY_CLS,
   PatientReport,
-  localDateKey,
   formatDateDDMMYYYY,
+  localDateKey,
   passportPDF,
   validOrderId,
 } from '../../models/dialysis.models';
@@ -26,59 +22,150 @@ import { PatientQrDialogComponent } from '../shared/patient-qr-dialog.component'
   standalone: true,
   imports: [BrandLogoComponent, IconComponent, PatientQrDialogComponent],
   template: `
-    <section class="mx-auto max-w-4xl overflow-hidden rounded-2xl border border-[#dac1c8] bg-white shadow-sm">
-      <div class="bg-[#6B1D2F] px-5 py-4 text-white sm:px-6">
-        <p class="flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-rose-50">
-          <app-brand-logo className="h-6 w-6 text-white" />
-          {{ state.pt('EMERGENCY DIALYSIS PASSPORT', 'அவசர டயாலிசிஸ் பாஸ்போர்ட்') }}
-        </p>
-        <div class="mt-4 flex items-end justify-between gap-4">
-          <div>
-            <h2 class="text-2xl font-semibold sm:text-3xl">{{ profile.name }}</h2>
-            <p class="mt-1.5 text-sm text-rose-100">
-              UHID {{ profile.uhid }} · {{ profile.age }} {{ state.pt('years', 'வயது') }} · {{ state.pt(profile.sex, 'ஆண்') }}
+    <div class="space-y-4">
+      <!-- Digital Emergency Passport Hero Card -->
+      <section class="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#7b233a] via-[#6B1D2F] to-[#461221] p-5 text-white shadow-[0_14px_30px_-10px_rgba(107,29,47,0.45)]">
+        <div class="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/10"></div>
+        <div class="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/5"></div>
+
+        <div class="relative flex items-center justify-between gap-2">
+          <p class="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-rose-100">
+            <app-brand-logo className="h-4 w-4 text-white" />
+            {{ state.pt('DIALYSIS PASSPORT', 'டயாலிசிஸ் பாஸ்போர்ட்') }}
+          </p>
+          <span class="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-rose-50 backdrop-blur-sm">
+            {{ state.pt('ACTIVE', 'செயல்பாட்டில்') }}
+          </span>
+        </div>
+
+        <div class="relative mt-4 flex items-end justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="truncate text-2xl font-bold leading-tight tracking-tight">{{ profile.name }}</h2>
+            <p class="mt-1 text-xs font-medium text-rose-100">
+              {{ profile.uhid }} · {{ profile.age }} {{ state.pt('yrs', 'வயது') }} · {{ state.pt(profile.sex, 'ஆண்') }}
             </p>
           </div>
-          <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white text-xl font-bold text-[#6B1D2F] shadow-sm">
+          <span class="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-white text-lg font-extrabold text-[#6B1D2F] shadow-md">
             {{ profile.blood }}
           </span>
         </div>
-      </div>
 
-      <div class="p-4 sm:p-5">
-        <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          @for (entry of entries(); track entry[0]) {
-            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-              <dt class="text-xs text-slate-600">{{ entry[0] }}</dt>
-              <dd class="mt-1.5 text-sm font-semibold leading-5">{{ entry[1] }}</dd>
+        <div class="relative mt-5 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            (click)="qrOpen.set(true)"
+            class="flex h-11 items-center justify-center gap-2 rounded-2xl bg-white/15 text-xs font-semibold text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-white/25 active:scale-[0.98] cursor-pointer"
+          >
+            <app-icon name="grid" className="h-4 w-4" />
+            {{ state.pt('QR', 'QR') }}
+          </button>
+          <button
+            type="button"
+            (click)="downloadPassport()"
+            class="flex h-11 items-center justify-center gap-2 rounded-2xl bg-white text-xs font-bold text-[#6B1D2F] shadow-sm transition hover:bg-rose-50 active:scale-[0.98] cursor-pointer"
+          >
+            <app-icon name="download" className="h-4 w-4" />
+            {{ state.pt('Download', 'பதிவிறக்கம்') }}
+          </button>
+        </div>
+      </section>
+
+      <!-- Safety Screening Status Card -->
+      <section class="flex items-center gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50 px-4 py-3.5 text-emerald-900">
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600/10 text-emerald-700">
+          <app-icon name="shield" className="h-5 w-5" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold leading-tight">
+            {{ state.pt('Hepatitis Negative', 'ஹெபடைடிஸ் இல்லை') }}
+          </p>
+          <p class="mt-0.5 text-[11px] leading-snug text-emerald-800/90">
+            Anti-HCV · HBsAg · HIV {{ state.pt('Non-reactive', 'எதிர்வினையற்றது') }}
+          </p>
+          <p class="mt-0.5 text-[11px] font-medium text-emerald-700">
+            {{ state.pt('Screened', 'பரிசோதனை') }}: 20/11/2025
+          </p>
+        </div>
+      </section>
+
+      <!-- Pending Tests Alert Shortcut -->
+      @if (state.pendingTestCount() > 0) {
+        <button
+          type="button"
+          (click)="state.go('Pending Test')"
+          class="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-left transition active:scale-[0.99] cursor-pointer"
+        >
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-800">
+            <app-icon name="heart" className="h-5 w-5" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-bold text-amber-950">
+              {{ state.pendingTestCount() }} {{ state.pt('Pending Reports', 'நிலுவை அறிக்கைகள்') }}
+            </p>
+            <p class="mt-0.5 text-xs text-amber-800">
+              {{ state.pt('Tap to upload required lab reports', 'தேவையான அறிக்கைகளை பதிவேற்றவும்') }}
+            </p>
+          </div>
+          <app-icon name="arrow" className="h-4 w-4 shrink-0 text-amber-800" />
+        </button>
+      }
+
+      <!-- 2x2 Quick Info Tiles -->
+      <section>
+        <h3 class="mb-2.5 px-0.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+          {{ state.pt('Care Details', 'பராமரிப்பு விவரங்கள்') }}
+        </h3>
+        <div class="grid grid-cols-2 gap-2.5">
+          @for (entry of entries(); track entry.label) {
+            <div class="rounded-2xl border border-[#ece1e6] bg-white p-3.5 shadow-[0_2px_10px_-6px_rgba(70,20,36,0.12)]">
+              <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#faf0f3] text-[#6B1D2F]">
+                <app-icon [name]="entry.icon" className="h-4 w-4" />
+              </span>
+              <p class="mt-2.5 text-[11px] font-medium text-slate-500">{{ entry.label }}</p>
+              <p class="mt-0.5 break-words text-xs font-bold leading-snug text-slate-900">{{ entry.value }}</p>
             </div>
           }
-        </dl>
-
-        <div class="mt-3 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p class="flex items-center gap-2 text-sm font-semibold">
-              <app-icon name="shield" />
-              {{ state.pt('Hepatitis Negative', 'ஹெபடைடிஸ் இல்லை') }}
-            </p>
-            <p class="mt-1 text-xs leading-5">
-              Anti-HCV, HBsAg, HIV · {{ state.pt('Non-reactive', 'எதிர்வினையற்றது') }} ·
-              {{ state.pt('Screened 20 Nov 2025', '20 நவம்பர் 2025 அன்று பரிசோதிக்கப்பட்டது') }}
-            </p>
-          </div>
-          <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <button type="button" [class]="btnCls + ' w-full sm:w-auto'" (click)="qrOpen.set(true)">
-              <app-icon name="grid" className="h-4 w-4" />
-              {{ state.pt('QR', 'QR காண்பி') }}
-            </button>
-            <button type="button" [class]="primaryCls + ' w-full sm:w-auto'" (click)="downloadPassport()">
-              {{ state.pt('Download', 'PDF பதிவிறக்கவும்') }}
-              <app-icon name="arrow" className="h-4 w-4" />
-            </button>
-          </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <!-- Next Session Quick Card -->
+      <section>
+        <div class="mb-2.5 flex items-center justify-between px-0.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {{ state.pt('Next Session', 'அடுத்த அமர்வு') }}
+          </h3>
+          <button
+            type="button"
+            (click)="state.go('Scheduled Dialysis')"
+            class="text-xs font-semibold text-[#6B1D2F] hover:underline cursor-pointer"
+          >
+            {{ state.pt('See all', 'அனைத்தும்') }}
+          </button>
+        </div>
+
+        @if (nextSession(); as next) {
+          <button
+            type="button"
+            (click)="state.go('Scheduled Dialysis')"
+            class="flex w-full items-center gap-3 rounded-2xl border border-[#ece1e6] bg-white p-4 text-left shadow-[0_2px_10px_-6px_rgba(70,20,36,0.12)] transition hover:border-[#d8bbc5] active:scale-[0.99] cursor-pointer"
+          >
+            <span class="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#f8eef1] text-[#6B1D2F]">
+              <app-icon name="calendar" className="h-5 w-5" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-bold text-slate-900">{{ formatDate(next.date) }}</p>
+              <p class="mt-0.5 text-xs text-slate-600">{{ shiftRange(next.shift) }} · HD-{{ pad(next.machine) }}</p>
+              <p class="mt-1 truncate font-mono text-[11px] text-slate-500">{{ next.id }}</p>
+            </div>
+            <app-icon name="arrow" className="h-4 w-4 shrink-0 text-[#6B1D2F]" />
+          </button>
+        } @else {
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-5 text-center text-xs text-slate-500">
+            {{ state.pt('No upcoming dialysis sessions scheduled.', 'வரவிருக்கும் அமர்வுகள் இல்லை.') }}
+          </div>
+        }
+      </section>
+    </div>
 
     @if (qrOpen()) {
       <app-patient-qr-dialog
@@ -97,25 +184,55 @@ import { PatientQrDialogComponent } from '../shared/patient-qr-dialog.component'
 })
 export class PatientPassportComponent {
   readonly state = inject(DialysisStateService);
-  readonly btnCls = BTN_CLS;
-  readonly primaryCls = PRIMARY_CLS;
   readonly profile = PATIENT_PROFILES[0];
   readonly qrOpen = signal(false);
+  readonly today = localDateKey(new Date());
 
-  readonly entries = computed<[string, string][]>(() => [
-    [this.state.pt('Phone number', 'தொலைபேசி எண்'), this.profile.phone],
-    [this.state.pt('Vascular access', 'இரத்த நாள அணுகல்'), this.state.pt('Left forearm AV Fistula', 'இடது முன்கை AV ஃபிஸ்டுலா')],
-    [this.state.pt('Dry weight target', 'உலர் எடை இலக்கு'), `${this.profile.dry.toFixed(1)} kg`],
-    [
-      this.state.pt('Emergency nephrologist', 'அவசர சிறுநீரக மருத்துவர்'),
-      `Dr. Meera Raman · ${this.state.pt('Renal Care Desk', 'சிறுநீரக பராமரிப்பு மையம்')}`,
-    ],
+  readonly entries = computed<{ label: string; value: string; icon: string }[]>(() => [
+    {
+      label: this.state.pt('Phone', 'தொலைபேசி'),
+      value: this.profile.phone,
+      icon: 'call',
+    },
+    {
+      label: this.state.pt('Dry weight', 'உலர் எடை'),
+      value: `${this.profile.dry.toFixed(1)} kg`,
+      icon: 'heart',
+    },
+    {
+      label: this.state.pt('Access', 'அணுகல்'),
+      value: this.state.pt('Left AV Fistula', 'இடது AV ஃபிஸ்டுலா'),
+      icon: 'shield',
+    },
+    {
+      label: this.state.pt('Nephrologist', 'மருத்துவர்'),
+      value: 'Dr. Meera Raman',
+      icon: 'users',
+    },
   ]);
+
+  readonly nextSession = computed(() =>
+    this.state
+      .bookings()
+      .filter(b => b.patient === 'R. Krishnan' && b.date >= this.today)
+      .sort((a, b) => a.date.localeCompare(b.date))[0]
+  );
+
+  pad(n: number): string {
+    return String(n).padStart(2, '0');
+  }
+
+  formatDate(date: string): string {
+    return formatDateDDMMYYYY(date);
+  }
+
+  shiftRange(code: string): string {
+    return CLINICAL_SHIFTS.find(s => s.code === code)?.range || code;
+  }
 
   downloadPassport(): void {
     passportPDF();
   }
-
 }
 
 @Component({
@@ -125,203 +242,350 @@ export class PatientPassportComponent {
   template: `
     <div class="space-y-4">
       @if (message()) {
-        <p role="status" class="rounded-lg bg-blue-50 p-4 text-sm text-blue-900">{{ message() }}</p>
+        <div
+          role="status"
+          class="flex items-start justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-xs font-medium text-blue-900"
+        >
+          <span>{{ message() }}</span>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            (click)="message.set('')"
+            class="shrink-0 text-blue-700 hover:text-blue-950 cursor-pointer"
+          >
+            <app-icon name="close" className="h-3.5 w-3.5" />
+          </button>
+        </div>
       }
 
+      <!-- PENDING TEST (MOBILE CARDS) -->
       @if (state.view() === 'Pending Test') {
-        <section [class]="panelCls + ' overflow-hidden'">
-          <div class="space-y-3 border-b border-slate-200 p-5">
-            <h2 class="font-semibold">{{ state.pt('Doctor-prescribed reports', 'மருத்துவர் பரிந்துரைத்த அறிக்கைகள்') }}</h2>
+        <div class="flex items-center justify-between px-0.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {{ state.pt('Prescribed reports', 'பரிந்துரைத்த அறிக்கைகள்') }}
+          </h2>
+          <span class="rounded-full bg-[#f6e8ed] px-2.5 py-0.5 text-[11px] font-bold text-[#6B1D2F]">
+            {{ tests().length }}
+          </span>
+        </div>
+
+        @if (!tests().length) {
+          <div class="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
+            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#faf0f3] text-[#6B1D2F]">
+              <app-icon name="check" className="h-6 w-6" />
+            </span>
+            <p class="mt-3 text-sm font-semibold text-slate-800">
+              {{ state.pt('All caught up', 'நிலுவை அறிக்கைகள் இல்லை') }}
+            </p>
+            <p class="mt-1 text-xs text-slate-500">
+              {{ state.pt('No reports have been prescribed yet.', 'இன்னும் அறிக்கைகள் பரிந்துரைக்கப்படவில்லை.') }}
+            </p>
           </div>
-          <div class="overflow-x-auto">
-            <table class="w-full min-w-[640px] text-center text-sm">
-              <thead class="bg-slate-50 text-xs text-slate-600">
-                <tr>
-                  @for (label of ['REPORT', 'ORDER ID *', 'STATUS', 'DOCUMENT']; track label) {
-                    <th class="px-3 py-4">{{ label }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (test of tests(); track test) {
-                  @let uploaded = uploadedReportFor(test);
-                  <tr class="border-t border-slate-100">
-                    <td class="px-3 py-4 font-medium">{{ test }}</td>
-                    <td class="px-3 py-4">
+        } @else {
+          <div class="space-y-3">
+            @for (test of tests(); track test) {
+              @let uploaded = uploadedReportFor(test);
+              <article class="rounded-2xl border border-[#ece1e6] bg-white p-4 shadow-[0_2px_10px_-6px_rgba(70,20,36,0.12)]">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <h3 class="text-sm font-bold leading-snug text-slate-900">{{ test }}</h3>
+                    <p class="mt-0.5 text-[11px] text-slate-500">
+                      {{ uploaded ? uploaded.filename : state.pt('PDF or image · max 2 MB', 'PDF அல்லது படம் · அதிகபட்சம் 2 MB') }}
+                    </p>
+                  </div>
+                  <span
+                    [class]="
+                      'shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ' +
+                      (uploaded ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800')
+                    "
+                  >
+                    {{ uploaded ? state.pt('Uploaded', 'பதிவேற்றப்பட்டது') : state.pt('Pending', 'நிலுவை') }}
+                  </span>
+                </div>
+
+                <div class="mt-3.5 flex items-center gap-2">
+                  <div class="w-28 shrink-0">
+                    <label class="sr-only" [attr.for]="'order-' + test">Order ID</label>
+                    <input
+                      [id]="'order-' + test"
+                      [attr.aria-label]="test + ' Order ID'"
+                      inputmode="numeric"
+                      maxlength="2"
+                      pattern="[0-9]{1,2}"
+                      [ngModel]="orderValueFor(test, uploaded)"
+                      (ngModelChange)="onOrderInput(test, $event)"
+                      (blur)="saveOrderId(test, uploaded)"
+                      class="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-center text-sm font-semibold text-slate-900 outline-none transition focus:border-[#6B1D2F] focus:bg-white focus:ring-2 focus:ring-[#6B1D2F]/15"
+                      placeholder="Order ID"
+                    />
+                  </div>
+
+                  <div class="flex flex-1 items-center gap-2">
+                    @if (uploaded) {
+                      <button
+                        type="button"
+                        (click)="failed.set(false); preview.set(uploaded)"
+                        class="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98] cursor-pointer"
+                      >
+                        <app-icon name="eye" className="h-4 w-4" />
+                        {{ state.pt('View', 'காண்க') }}
+                      </button>
+                    }
+                    <label
+                      class="flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6B1D2F] px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-[#581626] active:scale-[0.98] focus-within:ring-2 focus-within:ring-[#6B1D2F] focus-within:ring-offset-1"
+                    >
+                      <app-icon name="upload" className="h-4 w-4" />
+                      {{ uploaded ? state.pt('Replace', 'மாற்று') : state.pt('Upload', 'பதிவேற்று') }}
                       <input
-                        [attr.aria-label]="test + ' Order ID'"
-                        inputmode="numeric"
-                        maxlength="2"
-                        pattern="[0-9]{1,2}"
-                        [ngModel]="orderValueFor(test, uploaded)"
-                        (ngModelChange)="onOrderInput(test, $event)"
-                        (blur)="saveOrderId(test, uploaded)"
-                        [class]="inputCls + ' max-w-40 text-center'"
-                        placeholder="1–2 digits"
+                        class="sr-only"
+                        [attr.aria-label]="'Upload ' + test"
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp"
+                        (change)="onFileSelected(test, $event)"
                       />
-                    </td>
-                    <td class="px-3 py-4">{{ uploaded ? 'Uploaded' : 'Awaiting upload' }}</td>
-                    <td class="px-3 py-4">
-                      <div class="flex flex-wrap justify-center gap-2">
-                        @if (uploaded) {
-                          <button type="button" [class]="btnCls" (click)="failed.set(false); preview.set(uploaded)">
-                            View
-                          </button>
-                        }
-                        <label [class]="btnCls + ' cursor-pointer focus-within:ring-2 focus-within:ring-[#6B1D2F]'">
-                          {{ uploaded ? 'Replace' : 'Upload' }}
-                          <input
-                            class="sr-only"
-                            [attr.aria-label]="'Upload ' + test"
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,.webp"
-                            (change)="onFileSelected(test, $event)"
-                          />
-                        </label>
-                      </div>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+                    </label>
+                  </div>
+                </div>
+              </article>
+            }
           </div>
-          <p class="p-4 text-sm text-slate-600">
-            {{ !tests().length ? 'No reports have been prescribed yet. ' : '' }}
-            PDF or image, up to 2 MB per report. Order ID is recorded with every upload. Saved in this browser only.
+          <p class="px-1 text-center text-[11px] leading-relaxed text-slate-500">
+            {{ state.pt('Enter 1–2 digit Order ID before uploading. PDF, JPG, PNG or WebP up to 2 MB.', 'பதிவேற்றுவதற்கு முன் 1–2 இலக்க Order ID ஐ உள்ளிடவும். PDF அல்லது படம் (2 MB).') }}
           </p>
-        </section>
+        }
       }
 
+      <!-- SCHEDULED DIALYSIS (MOBILE CARDS) -->
       @if (state.view() === 'Scheduled Dialysis') {
-        <section [class]="panelCls + ' p-5'">
-          <h2 class="mb-4 font-semibold">{{ state.pt('Scheduled sessions', 'திட்டமிடப்பட்ட அமர்வுகள்') }}</h2>
+        <div class="flex items-center justify-between px-0.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {{ state.pt('Upcoming sessions', 'திட்டமிடப்பட்ட அமர்வுகள்') }}
+          </h2>
+          <span class="rounded-full bg-[#f6e8ed] px-2.5 py-0.5 text-[11px] font-bold text-[#6B1D2F]">
+            {{ upcomingSessions().length }}
+          </span>
+        </div>
+
+        @if (!upcomingSessions().length) {
+          <div class="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
+            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#faf0f3] text-[#6B1D2F]">
+              <app-icon name="calendar" className="h-6 w-6" />
+            </span>
+            <p class="mt-3 text-sm font-semibold text-slate-800">
+              {{ state.pt('No upcoming sessions', 'வரவிருக்கும் அமர்வுகள் இல்லை') }}
+            </p>
+          </div>
+        } @else {
           <div class="space-y-3">
             @for (b of upcomingSessions(); track b.id) {
-              <div class="rounded-lg border border-slate-200 p-4">
-                <p class="font-semibold">{{ b.date }} · {{ shiftRange(b.shift) }}</p>
-                <p class="mt-2 break-all font-mono text-sm">{{ b.id }}</p>
-                <p class="mt-2 text-sm">HD-{{ pad(b.machine) }} · {{ machineTechnician(b.machine) }}</p>
-              </div>
-            }
-            @if (!upcomingSessions().length) {
-              <p class="text-sm text-slate-600">No upcoming sessions.</p>
-            }
-          </div>
-        </section>
-      }
-
-      @if (state.view() === 'History') {
-        @if (selectedHistory(); as sel) {
-          <button type="button" [class]="btnCls" (click)="historyId.set('')">
-            <app-icon name="chevron" />
-            {{ state.pt('Back', 'திரும்பு') }}
-          </button>
-          <section [class]="panelCls + ' overflow-hidden'">
-            <header class="bg-[#6B1D2F] p-5 text-white md:p-6">
-              <p class="text-xs font-semibold tracking-widest">DIALYSIS SESSION DETAILS</p>
-              <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 class="text-2xl font-semibold">{{ formatSessionDate(sel.date) }}</h2>
-                  <p class="mt-2 text-sm">{{ shiftRange(sel.shift) }}</p>
-                </div>
-                <span class="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-[#6B1D2F]">Completed</span>
-              </div>
-            </header>
-            <div class="grid gap-6 p-5 md:grid-cols-2">
-              <section>
-                <h3 class="mb-4 font-semibold">Session & Care Team</h3>
-                <dl class="grid gap-4 sm:grid-cols-2">
-                  @for (entry of sessionDetails(sel); track entry[0]) {
-                    <div class="min-w-0 rounded-lg bg-slate-50 p-3">
-                      <dt class="text-sm text-slate-600">{{ entry[0] }}</dt>
-                      <dd class="mt-1 break-words text-sm font-semibold">{{ entry[1] }}</dd>
-                    </div>
-                  }
-                </dl>
-              </section>
-              <section>
-                <h3 class="mb-4 font-semibold">Uploaded Reports</h3>
-                @if (reportsForSession(sel.id).length) {
-                  <div class="grid gap-3 md:grid-cols-2">
-                    @for (rep of reportsForSession(sel.id); track rep.id) {
-                      <button type="button" [class]="btnCls + ' min-w-0 justify-start p-3 text-left'" (click)="failed.set(false); preview.set(rep)">
-                        <app-icon name="log" />
-                        <span class="min-w-0">
-                          <strong class="block break-words">{{ rep.test }}</strong>
-                          <span class="mt-1 block text-xs text-slate-600">Order ID · {{ rep.orderId || 'Needs entry' }}</span>
-                        </span>
-                      </button>
-                    }
-                  </div>
-                } @else {
-                  <p class="text-sm text-slate-600">No patient-uploaded reports for this session.</p>
-                }
-
-                <h4 class="mb-3 mt-5 text-sm font-semibold">General patient reports</h4>
-                @if (generalReports().length) {
-                  <div class="grid gap-3 md:grid-cols-2">
-                    @for (rep of generalReports(); track rep.id) {
-                      <button type="button" [class]="btnCls + ' min-w-0 justify-start p-3 text-left'" (click)="failed.set(false); preview.set(rep)">
-                        <app-icon name="log" />
-                        <span class="min-w-0">
-                          <strong class="block break-words">{{ rep.test }}</strong>
-                          <span class="mt-1 block text-xs text-slate-600">Order ID · {{ rep.orderId || 'Needs entry' }}</span>
-                        </span>
-                      </button>
-                    }
-                  </div>
-                } @else {
-                  <p class="text-sm text-slate-600">No patient-uploaded reports for this session.</p>
-                }
-              </section>
-            </div>
-          </section>
-        } @else {
-          <h2 class="text-lg font-semibold">{{ state.pt('Previous dialysis sessions', 'முந்தைய டயாலிசிஸ் அமர்வுகள்') }}</h2>
-          <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-            @for (b of completedSessions(); track b.id) {
-              <article [class]="panelCls + ' overflow-hidden'">
-                <button
-                  type="button"
-                  class="w-full p-5 text-left transition hover:bg-[#fbf5f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#6B1D2F]"
-                  (click)="historyId.set(b.id)"
-                >
-                  <span class="mb-4 flex items-center justify-between">
-                    <span class="rounded-xl border border-[#f0e0e6] bg-linear-to-br from-[#faf2f5] to-[#f3e3e9] p-2.5 text-[#6B1D2F]">
-                      <app-icon name="calendar" />
+              <article class="rounded-2xl border border-[#ece1e6] bg-white p-4 shadow-[0_2px_10px_-6px_rgba(70,20,36,0.12)]">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f8eef1] text-[#6B1D2F]">
+                      <app-icon name="calendar" className="h-5 w-5" />
                     </span>
-                    <app-icon name="arrow" className="text-[#6B1D2F]" />
+                    <div>
+                      <p class="text-sm font-bold text-slate-900">{{ formatSessionDate(b.date) }}</p>
+                      <p class="mt-0.5 text-xs font-medium text-slate-600">{{ shiftRange(b.shift) }}</p>
+                    </div>
+                  </div>
+                  <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                    {{ b.status || state.pt('Scheduled', 'திட்டமிடப்பட்டது') }}
                   </span>
-                  <h3 class="font-semibold">{{ formatSessionDate(b.date) }}</h3>
-                  <p class="mt-2 text-sm text-slate-600">{{ shiftNameTime(b.shift) }}</p>
-                  <p class="mt-1 text-sm text-slate-600">HD-{{ pad(b.machine) }} · Bay {{ machineBay(b.machine) }}</p>
-                  <p class="mt-3 break-all font-mono text-xs text-slate-600">Session ID · {{ b.id }}</p>
-                  <span class="mt-4 flex items-center justify-between gap-2">
-                    <span class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">Completed</span>
-                    <span class="text-xs font-medium text-[#6B1D2F]">View session details</span>
-                  </span>
-                </button>
+                </div>
+
+                <div class="mt-3.5 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
+                  <div>
+                    <p class="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                      {{ state.pt('Machine', 'இயந்திரம்') }}
+                    </p>
+                    <p class="mt-0.5 font-bold text-slate-900">HD-{{ pad(b.machine) }}</p>
+                  </div>
+                  <div>
+                    <p class="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                      {{ state.pt('Technician', 'தொழில்நுட்பாளர்') }}
+                    </p>
+                    <p class="mt-0.5 truncate font-semibold text-slate-900">{{ machineTechnician(b.machine) }}</p>
+                  </div>
+                </div>
+
+                <p class="mt-2.5 truncate rounded-lg bg-[#faf6f8] px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
+                  {{ b.id }}
+                </p>
               </article>
             }
           </div>
         }
       }
 
+      <!-- HISTORY (MOBILE FEED + DETAIL VIEW) -->
+      @if (state.view() === 'History') {
+        @if (selectedHistory(); as sel) {
+          <button
+            type="button"
+            (click)="historyId.set('')"
+            class="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#e6d8de] bg-white px-4 text-xs font-semibold text-[#6B1D2F] shadow-sm transition active:scale-95 cursor-pointer"
+          >
+            <app-icon name="chevron" className="h-4 w-4" />
+            {{ state.pt('Back', 'திரும்பு') }}
+          </button>
+
+          <section class="overflow-hidden rounded-3xl border border-[#ece1e6] bg-white shadow-[0_6px_20px_-10px_rgba(70,20,36,0.18)]">
+            <header class="bg-linear-to-br from-[#7b233a] to-[#4b1424] p-5 text-white">
+              <p class="text-[10px] font-bold tracking-[0.16em] text-rose-100">
+                {{ state.pt('SESSION DETAILS', 'அமர்வு விவரங்கள்') }}
+              </p>
+              <div class="mt-2.5 flex items-end justify-between gap-3">
+                <div>
+                  <h2 class="text-xl font-bold">{{ formatSessionDate(sel.date) }}</h2>
+                  <p class="mt-1 text-xs text-rose-100">{{ shiftRange(sel.shift) }}</p>
+                </div>
+                <span class="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#6B1D2F]">
+                  {{ state.pt('Completed', 'முடிந்தது') }}
+                </span>
+              </div>
+            </header>
+
+            <div class="space-y-5 p-4">
+              <section>
+                <h3 class="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {{ state.pt('Session & Care Team', 'அமர்வு & பராமரிப்புக் குழு') }}
+                </h3>
+                <dl class="grid grid-cols-2 gap-2.5">
+                  @for (entry of sessionDetails(sel); track entry[0]) {
+                    <div class="min-w-0 rounded-xl bg-slate-50 p-3">
+                      <dt class="text-[10px] font-medium uppercase tracking-wide text-slate-500">{{ entry[0] }}</dt>
+                      <dd class="mt-1 break-words text-xs font-bold text-slate-900">{{ entry[1] }}</dd>
+                    </div>
+                  }
+                </dl>
+              </section>
+
+              <section>
+                <h3 class="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {{ state.pt('Uploaded Reports', 'பதிவேற்றிய அறிக்கைகள்') }}
+                </h3>
+                @if (reportsForSession(sel.id).length) {
+                  <div class="space-y-2">
+                    @for (rep of reportsForSession(sel.id); track rep.id) {
+                      <button
+                        type="button"
+                        (click)="failed.set(false); preview.set(rep)"
+                        class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition active:scale-[0.99] cursor-pointer"
+                      >
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#faf0f3] text-[#6B1D2F]">
+                          <app-icon name="log" className="h-4 w-4" />
+                        </span>
+                        <span class="min-w-0 flex-1">
+                          <strong class="block truncate text-xs font-bold text-slate-900">{{ rep.test }}</strong>
+                          <span class="mt-0.5 block text-[11px] text-slate-500">Order ID · {{ rep.orderId || '-' }}</span>
+                        </span>
+                        <app-icon name="eye" className="h-4 w-4 shrink-0 text-[#6B1D2F]" />
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <p class="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
+                    {{ state.pt('No reports for this session.', 'இந்த அமர்வுக்கு அறிக்கைகள் இல்லை.') }}
+                  </p>
+                }
+
+                <h4 class="mb-2 mt-4 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {{ state.pt('General reports', 'பொது அறிக்கைகள்') }}
+                </h4>
+                @if (generalReports().length) {
+                  <div class="space-y-2">
+                    @for (rep of generalReports(); track rep.id) {
+                      <button
+                        type="button"
+                        (click)="failed.set(false); preview.set(rep)"
+                        class="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition active:scale-[0.99] cursor-pointer"
+                      >
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#faf0f3] text-[#6B1D2F]">
+                          <app-icon name="log" className="h-4 w-4" />
+                        </span>
+                        <span class="min-w-0 flex-1">
+                          <strong class="block truncate text-xs font-bold text-slate-900">{{ rep.test }}</strong>
+                          <span class="mt-0.5 block text-[11px] text-slate-500">Order ID · {{ rep.orderId || '-' }}</span>
+                        </span>
+                        <app-icon name="eye" className="h-4 w-4 shrink-0 text-[#6B1D2F]" />
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <p class="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
+                    {{ state.pt('No general reports uploaded.', 'பொது அறிக்கைகள் இல்லை.') }}
+                  </p>
+                }
+              </section>
+            </div>
+          </section>
+        } @else {
+          <div class="flex items-center justify-between px-0.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {{ state.pt('Previous sessions', 'முந்தைய அமர்வுகள்') }}
+            </h2>
+            <span class="rounded-full bg-[#f6e8ed] px-2.5 py-0.5 text-[11px] font-bold text-[#6B1D2F]">
+              {{ completedSessions().length }}
+            </span>
+          </div>
+
+          <div class="space-y-3">
+            @for (b of completedSessions(); track b.id) {
+              <button
+                type="button"
+                (click)="historyId.set(b.id)"
+                class="flex w-full flex-col gap-2.5 rounded-2xl border border-[#ece1e6] bg-white p-4 text-left shadow-[0_2px_10px_-6px_rgba(70,20,36,0.12)] transition hover:border-[#d8bbc5] active:scale-[0.99] cursor-pointer"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f8eef1] text-[#6B1D2F]">
+                      <app-icon name="calendar" className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h3 class="text-sm font-bold text-slate-900">{{ formatSessionDate(b.date) }}</h3>
+                      <p class="mt-0.5 text-xs text-slate-600">{{ shiftNameTime(b.shift) }}</p>
+                    </div>
+                  </div>
+                  <app-icon name="arrow" className="mt-1 h-4 w-4 shrink-0 text-[#6B1D2F]" />
+                </div>
+
+                <div class="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                  <span class="truncate font-mono text-[11px] text-slate-500">
+                    HD-{{ pad(b.machine) }} · Bay {{ machineBay(b.machine) }}
+                  </span>
+                  <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    {{ state.pt('Completed', 'முடிந்தது') }}
+                  </span>
+                </div>
+              </button>
+            }
+          </div>
+        }
+      }
+
       @if (preview(); as rep) {
-        <app-dialog [title]="rep.test" [wide]="true" (close)="preview.set(null)">
+        <app-dialog [title]="rep.test" [wide]="false" (close)="preview.set(null)">
           @if (rep.mime === 'application/pdf') {
-            <object [attr.data]="rep.data | safeUrl" type="application/pdf" class="h-[65vh] w-full">
+            <object [attr.data]="rep.data | safeUrl" type="application/pdf" class="h-[60vh] w-full rounded-xl">
               <a [href]="rep.data" [download]="rep.filename">Download PDF</a>
             </object>
           } @else if (failed()) {
-            <div class="p-10 text-center">
-              <app-icon name="log" className="mx-auto h-10 w-10" />
-              <p class="mt-3 text-sm">Image unavailable. Download the original below.</p>
+            <div class="p-8 text-center">
+              <app-icon name="log" className="mx-auto h-10 w-10 text-slate-400" />
+              <p class="mt-3 text-xs text-slate-600">Image unavailable. Download the original below.</p>
             </div>
           } @else {
-            <img [src]="rep.data" [alt]="rep.test + ' report'" (error)="failed.set(true)" class="max-h-[65vh] w-full object-contain" />
+            <img [src]="rep.data" [alt]="rep.test + ' report'" (error)="failed.set(true)" class="max-h-[60vh] w-full rounded-xl object-contain" />
           }
-          <a [class]="btnCls + ' mt-4'" [href]="rep.data" [download]="rep.filename">Download Report</a>
+          <a
+            [href]="rep.data"
+            [download]="rep.filename"
+            class="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#6B1D2F] text-xs font-semibold text-white"
+          >
+            <app-icon name="download" className="h-4 w-4" />
+            Download
+          </a>
         </app-dialog>
       }
     </div>
@@ -329,9 +593,6 @@ export class PatientPassportComponent {
 })
 export class PatientPagesComponent {
   readonly state = inject(DialysisStateService);
-  readonly btnCls = BTN_CLS;
-  readonly inputCls = INPUT_CLS;
-  readonly panelCls = PANEL_CLS;
 
   readonly orders = signal<Record<string, string>>({});
   readonly message = signal('');
@@ -408,7 +669,7 @@ export class PatientPagesComponent {
     const uploaded = this.uploadedReportFor(test);
     const orderId = this.orders()[test] || uploaded?.orderId || '';
     if (!validOrderId(orderId)) {
-      this.message.set('Enter a one- or two-digit Order ID before uploading.');
+      this.message.set('Enter a 1–2 digit Order ID before uploading.');
       return;
     }
     if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
@@ -449,7 +710,7 @@ export class PatientPagesComponent {
           uploads: { ...cp.uploads, [test]: { name: file.name, data: report.data, mime: file.type, orderId } },
         });
       }
-      this.message.set('Report and Order ID saved in this browser.');
+      this.message.set('Report uploaded.');
     };
     reader.readAsDataURL(file);
   }
@@ -480,7 +741,7 @@ export class PatientPagesComponent {
   }
 
   machineTechnician(id: number): string {
-    return this.state.machines().find(m => m.id === id)?.technician || 'Technician not assigned';
+    return this.state.machines().find(m => m.id === id)?.technician || 'Not assigned';
   }
 
   formatSessionDate(date: string): string {
@@ -491,11 +752,11 @@ export class PatientPagesComponent {
     const cp = this.clinicalPatient();
     return [
       ['Session ID', sel.id],
-      ['Patient / UHID', 'R. Krishnan · 2563-1024'],
       ['Machine / Bay', `HD-${this.pad(sel.machine)} · ${this.machineBay(sel.machine)}`],
       ['Technician', this.machineTechnician(sel.machine)],
       ['Nephrologist', cp?.doctor || 'Not recorded'],
-      ['Duration / Dialyzer', `${sel.duration ? `${sel.duration} hours` : 'Not recorded'} · ${sel.dialyzer || 'Not recorded'}`],
+      ['Duration', sel.duration ? `${sel.duration} hrs` : 'Not recorded'],
+      ['Dialyzer', sel.dialyzer || 'Not recorded'],
     ];
   }
 }

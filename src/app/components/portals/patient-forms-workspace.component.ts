@@ -42,7 +42,7 @@ import {
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { CaseSheetA1A2FieldsComponent, createDefaultNurseForm } from '../shared/case-sheet-a1a2-fields.component';
-import { ICON_ADD_BTN_CLS, ICON_REMOVE_BTN_CLS } from '../shared/form-step-helpers';
+import { ICON_ADD_BTN_CLS, ICON_REMOVE_BTN_CLS, getSplitPart, setSplitPart } from '../shared/form-step-helpers';
 import { IconComponent } from '../shared/icon.component';
 import { downloadCaseSheetPdf, downloadDailyHdRecordPdf } from '../../utils/form-pdf-export';
 
@@ -529,7 +529,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <table class="w-full min-w-[680px] text-left text-sm">
                       <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
                         <tr>
-                          <th class="px-3 py-2.5">Centre / location</th>
+                          <th class="px-3 py-2.5">Centre</th>
+                          <th class="px-3 py-2.5">Location</th>
                           <th class="px-3 py-2.5">From–to dates</th>
                           <th class="px-3 py-2.5">Sessions</th>
                           <th class="px-3 py-2.5">Access</th>
@@ -540,7 +541,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <tbody>
                         @for (row of nurseForm().outsideDialysis; track $index; let i = $index) {
                           <tr class="border-t border-slate-100">
-                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="row.centre" (ngModelChange)="updateNurseTable('outsideDialysis', i, 'centre', $event)" /></td>
+                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.centre, 0)" (ngModelChange)="updateNurseTable('outsideDialysis', i, 'centre', joinPart(row.centre, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.centre, 1)" (ngModelChange)="updateNurseTable('outsideDialysis', i, 'centre', joinPart(row.centre, 1, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="row.dates" (ngModelChange)="updateNurseTable('outsideDialysis', i, 'dates', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="row.sessions" (ngModelChange)="updateNurseTable('outsideDialysis', i, 'sessions', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="row.access" (ngModelChange)="updateNurseTable('outsideDialysis', i, 'access', $event)" /></td>
@@ -640,12 +642,24 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <input type="date" [disabled]="!editA3" [class]="fieldCls" [ngModel]="nurseForm().lastAccessAssessmentDate" (ngModelChange)="patchNurse('lastAccessAssessmentDate', $event)" />
                     </label>
                     <label [class]="labelCls">
-                      Thrill / bruit at AVF
-                      <input [disabled]="!editA3" [class]="fieldCls" [ngModel]="nurseForm().accessThrillBruit" (ngModelChange)="patchNurse('accessThrillBruit', $event)" />
+                      Thrill at AVF
+                      <input [disabled]="!editA3" [class]="fieldCls" [ngModel]="part(nurseForm().accessThrillBruit, 0)" (ngModelChange)="patchNursePart('accessThrillBruit', 0, $event, 2)" />
                     </label>
-                    <label [class]="labelCls + ' md:col-span-2 lg:col-span-3'">
-                      Prior infections / Thrombosis / Interventions
-                      <input [disabled]="!editA3" [class]="fieldCls" [ngModel]="nurseForm().priorAccessEvents" (ngModelChange)="patchNurse('priorAccessEvents', $event)" />
+                    <label [class]="labelCls">
+                      Bruit at AVF
+                      <input [disabled]="!editA3" [class]="fieldCls" [ngModel]="part(nurseForm().accessThrillBruit, 1)" (ngModelChange)="patchNursePart('accessThrillBruit', 1, $event, 2)" />
+                    </label>
+                    <label [class]="labelCls">
+                      Prior infections
+                      <input [disabled]="!editA3" [class]="fieldCls" [ngModel]="part(nurseForm().priorAccessEvents, 0)" (ngModelChange)="patchNursePart('priorAccessEvents', 0, $event, 3)" />
+                    </label>
+                    <label [class]="labelCls">
+                      Thrombosis
+                      <input [disabled]="!editA3" [class]="fieldCls" [ngModel]="part(nurseForm().priorAccessEvents, 1)" (ngModelChange)="patchNursePart('priorAccessEvents', 1, $event, 3)" />
+                    </label>
+                    <label [class]="labelCls">
+                      Interventions
+                      <input [disabled]="!editA3" [class]="fieldCls" [ngModel]="part(nurseForm().priorAccessEvents, 2)" (ngModelChange)="patchNursePart('priorAccessEvents', 2, $event, 3)" />
                     </label>
                   </div>
                 </div>
@@ -664,8 +678,11 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
                         <tr>
                           <th class="px-3 py-2.5">Date of Complication &amp; Details</th>
-                          <th class="px-3 py-2.5">Access event / Complication / Intervention</th>
-                          <th class="px-3 py-2.5">Treating Clinician / Outcome</th>
+                          <th class="px-3 py-2.5">Access event</th>
+                          <th class="px-3 py-2.5">Complication</th>
+                          <th class="px-3 py-2.5">Intervention</th>
+                          <th class="px-3 py-2.5">Treating Clinician</th>
+                          <th class="px-3 py-2.5">Outcome</th>
                           @if (editA3) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
@@ -673,8 +690,11 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                         @for (row of doctorForm().complicationRecords; track $index; let i = $index) {
                           <tr class="border-t border-slate-100">
                             <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="row.dateAndDetails" (ngModelChange)="updateDocTable('complicationRecords', i, 'dateAndDetails', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="row.accessEventIntervention" (ngModelChange)="updateDocTable('complicationRecords', i, 'accessEventIntervention', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="row.clinicianOutcome" (ngModelChange)="updateDocTable('complicationRecords', i, 'clinicianOutcome', $event)" /></td>
+                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.accessEventIntervention, 0)" (ngModelChange)="updateDocTable('complicationRecords', i, 'accessEventIntervention', joinPart(row.accessEventIntervention, 0, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.accessEventIntervention, 1)" (ngModelChange)="updateDocTable('complicationRecords', i, 'accessEventIntervention', joinPart(row.accessEventIntervention, 1, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.accessEventIntervention, 2)" (ngModelChange)="updateDocTable('complicationRecords', i, 'accessEventIntervention', joinPart(row.accessEventIntervention, 2, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.clinicianOutcome, 0)" (ngModelChange)="updateDocTable('complicationRecords', i, 'clinicianOutcome', joinPart(row.clinicianOutcome, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.clinicianOutcome, 1)" (ngModelChange)="updateDocTable('complicationRecords', i, 'clinicianOutcome', joinPart(row.clinicianOutcome, 1, $event, 2))" /></td>
                             @if (editA3) {
                               <td class="p-2 text-center">
                                 <button type="button" [disabled]="doctorForm().complicationRecords.length <= 1" [class]="iconRemoveBtnCls" (click)="removeDocTableRow('complicationRecords', i)">
@@ -739,9 +759,14 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 <div [class]="subCardCls">
                   <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Dialysate, Flows &amp; Medications</h5>
                   <div [class]="fieldGridCls">
-                    <label [class]="labelCls">Qb (mL/min) / Qd (mL/min) <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().qbQd" (ngModelChange)="patchDoctor('qbQd', $event)" /></label>
-                    <label [class]="labelCls">Target dry weight / Usual UF plan <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().targetDryWeightUfPlan" (ngModelChange)="patchDoctor('targetDryWeightUfPlan', $event)" /></label>
-                    <label [class]="labelCls">Dialysate Na / K / Ca / HCO₃ <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().dialysateComposition" (ngModelChange)="patchDoctor('dialysateComposition', $event)" /></label>
+                    <label [class]="labelCls">Qb (mL/min) <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().qbQd, 0)" (ngModelChange)="patchDoctorPart('qbQd', 0, $event, 2)" /></label>
+                    <label [class]="labelCls">Qd (mL/min) <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().qbQd, 1)" (ngModelChange)="patchDoctorPart('qbQd', 1, $event, 2)" /></label>
+                    <label [class]="labelCls">Target dry weight <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().targetDryWeightUfPlan, 0)" (ngModelChange)="patchDoctorPart('targetDryWeightUfPlan', 0, $event, 2)" /></label>
+                    <label [class]="labelCls">Usual UF plan <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().targetDryWeightUfPlan, 1)" (ngModelChange)="patchDoctorPart('targetDryWeightUfPlan', 1, $event, 2)" /></label>
+                    <label [class]="labelCls">Dialysate Na <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().dialysateComposition, 0)" (ngModelChange)="patchDoctorPart('dialysateComposition', 0, $event, 4)" /></label>
+                    <label [class]="labelCls">Dialysate K <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().dialysateComposition, 1)" (ngModelChange)="patchDoctorPart('dialysateComposition', 1, $event, 4)" /></label>
+                    <label [class]="labelCls">Dialysate Ca <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().dialysateComposition, 2)" (ngModelChange)="patchDoctorPart('dialysateComposition', 2, $event, 4)" /></label>
+                    <label [class]="labelCls">Dialysate HCO₃ <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().dialysateComposition, 3)" (ngModelChange)="patchDoctorPart('dialysateComposition', 3, $event, 4)" /></label>
                     <label [class]="labelCls">Dialysate Temperature <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().dialysateTemperature" (ngModelChange)="patchDoctor('dialysateTemperature', $event)" /></label>
                     <label [class]="labelCls">Anticoagulation Agent and dose <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().anticoagulationAgentDose" (ngModelChange)="patchDoctor('anticoagulationAgentDose', $event)" /></label>
                     <label [class]="labelCls">Regular Medicines Dose &amp; Frequency <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().regularMedicinesDoseFrequency" (ngModelChange)="patchDoctor('regularMedicinesDoseFrequency', $event)" /></label>
@@ -763,7 +788,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <th class="px-3 py-2.5">Parameter</th>
                           <th class="px-3 py-2.5">Indication</th>
                           <th class="px-3 py-2.5">New order</th>
-                          <th class="px-3 py-2.5">Authorized prescriber / reg no.</th>
+                          <th class="px-3 py-2.5">Authorized prescriber</th>
+                          <th class="px-3 py-2.5">Reg no.</th>
                           @if (editDoc) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
@@ -774,7 +800,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="row.parameter" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'parameter', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="row.indication" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'indication', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="row.newOrder" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'newOrder', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="row.authorizedPrescriberRegNo" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'authorizedPrescriberRegNo', $event)" /></td>
+                            <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="part(row.authorizedPrescriberRegNo, 0)" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'authorizedPrescriberRegNo', joinPart(row.authorizedPrescriberRegNo, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="part(row.authorizedPrescriberRegNo, 1)" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'authorizedPrescriberRegNo', joinPart(row.authorizedPrescriberRegNo, 1, $event, 2))" /></td>
                             @if (editDoc) {
                               <td class="p-2 text-center">
                                 <button type="button" [disabled]="doctorForm().prescriptionChanges.length <= 1" [class]="iconRemoveBtnCls" (click)="removeDocTableRow('prescriptionChanges', i)"><app-icon name="minus" className="h-4 w-4" /></button>
@@ -799,8 +826,11 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
                         <tr>
                           <th class="px-3 py-2.5">Specimen date</th>
-                          <th class="px-3 py-2.5">Anti-HCV assay / result</th>
-                          <th class="px-3 py-2.5">RNA: result / IU/mL / LoD</th>
+                          <th class="px-3 py-2.5">Anti-HCV assay</th>
+                          <th class="px-3 py-2.5">Anti-HCV result</th>
+                          <th class="px-3 py-2.5">RNA result</th>
+                          <th class="px-3 py-2.5">IU/mL</th>
+                          <th class="px-3 py-2.5">LoD</th>
                           <th class="px-3 py-2.5">ALT</th>
                           <th class="px-3 py-2.5">Lab report ID</th>
                         </tr>
@@ -809,8 +839,11 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                         @for (row of doctorForm().hcvChronology; track row.id; let i = $index) {
                           <tr class="border-t border-slate-100">
                             <td class="p-2"><input type="date" [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="row.specimenDate" (ngModelChange)="updateHcvRow(i, 'specimenDate', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="row.antiHcvAssayResult" (ngModelChange)="updateHcvRow(i, 'antiHcvAssayResult', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="row.rnaResultIuMlLod" (ngModelChange)="updateHcvRow(i, 'rnaResultIuMlLod', $event)" /></td>
+                            <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="part(row.antiHcvAssayResult, 0)" (ngModelChange)="updateHcvRow(i, 'antiHcvAssayResult', joinPart(row.antiHcvAssayResult, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="part(row.antiHcvAssayResult, 1)" (ngModelChange)="updateHcvRow(i, 'antiHcvAssayResult', joinPart(row.antiHcvAssayResult, 1, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="part(row.rnaResultIuMlLod, 0)" (ngModelChange)="updateHcvRow(i, 'rnaResultIuMlLod', joinPart(row.rnaResultIuMlLod, 0, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="part(row.rnaResultIuMlLod, 1)" (ngModelChange)="updateHcvRow(i, 'rnaResultIuMlLod', joinPart(row.rnaResultIuMlLod, 1, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="part(row.rnaResultIuMlLod, 2)" (ngModelChange)="updateHcvRow(i, 'rnaResultIuMlLod', joinPart(row.rnaResultIuMlLod, 2, $event, 3))" /></td>
                             <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="row.alt" (ngModelChange)="updateHcvRow(i, 'alt', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editDoc || row.source === 'LIS'" [class]="cellCls" [ngModel]="row.labReportId" (ngModelChange)="updateHcvRow(i, 'labReportId', $event)" /></td>
                           </tr>
@@ -828,8 +861,9 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <label [class]="labelCls">Last confirmed HCV RNA negative date <input type="date" [disabled]="!editDoc" [class]="fieldCls" [ngModel]="acq.lastRnaNegDate" (ngModelChange)="patchDocNested('hcvAcquisitionSummary', 'lastRnaNegDate', $event)" /></label>
                       <label [class]="labelCls">First antibody positive date <input type="date" [disabled]="!editDoc" [class]="fieldCls" [ngModel]="acq.firstAntibodyPosDate" (ngModelChange)="patchDocNested('hcvAcquisitionSummary', 'firstAntibodyPosDate', $event)" /></label>
                       <label [class]="labelCls">First confirmed RNA-detectable date <input type="date" [disabled]="!editDoc" [class]="fieldCls" [ngModel]="acq.firstRnaDetectableDate" (ngModelChange)="patchDocNested('hcvAcquisitionSummary', 'firstRnaDetectableDate', $event)" /></label>
-                      <label [class]="labelCls">Repeat sample / confirmation report <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="acq.repeatSampleReport" (ngModelChange)="patchDocNested('hcvAcquisitionSummary', 'repeatSampleReport', $event)" /></label>
-                      <label [class]="labelCls">Assessment of possible acquisition interval <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="acq.acquisitionIntervalAssessment" (ngModelChange)="patchDocNested('hcvAcquisitionSummary', 'acquisitionIntervalAssessment', $event)" /></label>
+                      <label [class]="labelCls">Repeat sample <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(acq.repeatSampleReport, 0)" (ngModelChange)="patchDocNestedPart('hcvAcquisitionSummary', 'repeatSampleReport', 0, $event, 2)" /></label>
+                      <label [class]="labelCls">Confirmation report <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(acq.repeatSampleReport, 1)" (ngModelChange)="patchDocNestedPart('hcvAcquisitionSummary', 'repeatSampleReport', 1, $event, 2)" /></label>
+                      <label [class]="labelCls + ' md:col-span-2'">Assessment of possible acquisition interval <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="acq.acquisitionIntervalAssessment" (ngModelChange)="patchDocNested('hcvAcquisitionSummary', 'acquisitionIntervalAssessment', $event)" /></label>
                     </div>
                   </div>
                 }
@@ -837,13 +871,19 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 @if (doctorForm().suspectedInfectionReferral; as ref) {
                   <div [class]="subCardCls">
                     <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Referral for Suspected Newly Detected Infection</h5>
-                    <div [class]="fieldGrid2Cls">
-                      <label [class]="labelCls">Trigger date / result / clinician informed <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="ref.triggerDateResultClinician" (ngModelChange)="patchDocNested('suspectedInfectionReferral', 'triggerDateResultClinician', $event)" /></label>
-                      <label [class]="labelCls">Patient informed date / staff <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="ref.patientInformedDateStaff" (ngModelChange)="patchDocNested('suspectedInfectionReferral', 'patientInformedDateStaff', $event)" /></label>
-                      <label [class]="labelCls">HICC referral ID / notification date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="ref.hiccReferralIdDate" (ngModelChange)="patchDocNested('suspectedInfectionReferral', 'hiccReferralIdDate', $event)" /></label>
+                    <div [class]="fieldGridCls">
+                      <label [class]="labelCls">Trigger date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.triggerDateResultClinician, 0)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'triggerDateResultClinician', 0, $event, 3)" /></label>
+                      <label [class]="labelCls">Trigger result <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.triggerDateResultClinician, 1)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'triggerDateResultClinician', 1, $event, 3)" /></label>
+                      <label [class]="labelCls">Clinician informed <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.triggerDateResultClinician, 2)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'triggerDateResultClinician', 2, $event, 3)" /></label>
+                      <label [class]="labelCls">Patient informed date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.patientInformedDateStaff, 0)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'patientInformedDateStaff', 0, $event, 2)" /></label>
+                      <label [class]="labelCls">Informed by staff <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.patientInformedDateStaff, 1)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'patientInformedDateStaff', 1, $event, 2)" /></label>
+                      <label [class]="labelCls">HICC referral ID <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.hiccReferralIdDate, 0)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'hiccReferralIdDate', 0, $event, 2)" /></label>
+                      <label [class]="labelCls">Notification date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.hiccReferralIdDate, 1)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'hiccReferralIdDate', 1, $event, 2)" /></label>
                       <label [class]="labelCls">External exposure review date <input type="date" [disabled]="!editDoc" [class]="fieldCls" [ngModel]="ref.externalExposureReviewDate" (ngModelChange)="patchDocNested('suspectedInfectionReferral', 'externalExposureReviewDate', $event)" /></label>
                       <label [class]="labelCls">Sequencing reference (if available) <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="ref.sequencingRef" (ngModelChange)="patchDocNested('suspectedInfectionReferral', 'sequencingRef', $event)" /></label>
-                      <label [class]="labelCls">Attribution assessment / reviewer / date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="ref.attributionAssessment" (ngModelChange)="patchDocNested('suspectedInfectionReferral', 'attributionAssessment', $event)" /></label>
+                      <label [class]="labelCls">Attribution assessment <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.attributionAssessment, 0)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'attributionAssessment', 0, $event, 3)" /></label>
+                      <label [class]="labelCls">Reviewer <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.attributionAssessment, 1)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'attributionAssessment', 1, $event, 3)" /></label>
+                      <label [class]="labelCls">Review date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(ref.attributionAssessment, 2)" (ngModelChange)="patchDocNestedPart('suspectedInfectionReferral', 'attributionAssessment', 2, $event, 3)" /></label>
                     </div>
                   </div>
                 }
@@ -852,9 +892,13 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <div [class]="subCardCls">
                     <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500">A7a. Intervention Done for Viral Infections</h5>
                     <div [class]="fieldGridCls">
-                      <label [class]="labelCls">HBV vaccine doses / dates / response <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="a7.hbvVaccineDoses" (ngModelChange)="patchDocNested('viralInterventions', 'hbvVaccineDoses', $event)" /></label>
+                      <label [class]="labelCls">HBV vaccine doses <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(a7.hbvVaccineDoses, 0)" (ngModelChange)="patchDocNestedPart('viralInterventions', 'hbvVaccineDoses', 0, $event, 3)" /></label>
+                      <label [class]="labelCls">HBV vaccine dates <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(a7.hbvVaccineDoses, 1)" (ngModelChange)="patchDocNestedPart('viralInterventions', 'hbvVaccineDoses', 1, $event, 3)" /></label>
+                      <label [class]="labelCls">HBV vaccine response <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(a7.hbvVaccineDoses, 2)" (ngModelChange)="patchDocNestedPart('viralInterventions', 'hbvVaccineDoses', 2, $event, 3)" /></label>
                       <label [class]="labelCls">HIV treatment <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="a7.hivTreatment" (ngModelChange)="patchDocNested('viralInterventions', 'hivTreatment', $event)" /></label>
-                      <label [class]="labelCls">Previous HCV treatment / SVR12 &amp; date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="a7.previousHcvTreatmentSvr12" (ngModelChange)="patchDocNested('viralInterventions', 'previousHcvTreatmentSvr12', $event)" /></label>
+                      <label [class]="labelCls">Previous HCV treatment <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(a7.previousHcvTreatmentSvr12, 0)" (ngModelChange)="patchDocNestedPart('viralInterventions', 'previousHcvTreatmentSvr12', 0, $event, 3)" /></label>
+                      <label [class]="labelCls">SVR12 <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(a7.previousHcvTreatmentSvr12, 1)" (ngModelChange)="patchDocNestedPart('viralInterventions', 'previousHcvTreatmentSvr12', 1, $event, 3)" /></label>
+                      <label [class]="labelCls">SVR12 date <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(a7.previousHcvTreatmentSvr12, 2)" (ngModelChange)="patchDocNestedPart('viralInterventions', 'previousHcvTreatmentSvr12', 2, $event, 3)" /></label>
                     </div>
                   </div>
                 }
@@ -879,8 +923,10 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500">D3. Infectious Disease / Infection-Control Specialist Advisory</h5>
                   <div [class]="fieldGrid2Cls">
                     <label [class]="labelCls">Review date <input type="date" [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().d3ReviewDate" (ngModelChange)="patchDoctor('d3ReviewDate', $event)" /></label>
-                    <label [class]="labelCls">Specialist name / signature <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="doctorForm().d3SpecialistNameSignature" (ngModelChange)="patchDoctor('d3SpecialistNameSignature', $event)" /></label>
-                    <label [class]="labelCls">Findings / assessed infection status <textarea rows="2" [disabled]="!editDoc" [class]="areaCls" [ngModel]="doctorForm().d3FindingsInfectionStatus" (ngModelChange)="patchDoctor('d3FindingsInfectionStatus', $event)"></textarea></label>
+                    <label [class]="labelCls">Specialist name <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().d3SpecialistNameSignature, 0)" (ngModelChange)="patchDoctorPart('d3SpecialistNameSignature', 0, $event, 2)" /></label>
+                    <label [class]="labelCls">Specialist signature <input [disabled]="!editDoc" [class]="fieldCls" [ngModel]="part(doctorForm().d3SpecialistNameSignature, 1)" (ngModelChange)="patchDoctorPart('d3SpecialistNameSignature', 1, $event, 2)" /></label>
+                    <label [class]="labelCls">Findings <textarea rows="2" [disabled]="!editDoc" [class]="areaCls" [ngModel]="part(doctorForm().d3FindingsInfectionStatus, 0)" (ngModelChange)="patchDoctorPart('d3FindingsInfectionStatus', 0, $event, 2)"></textarea></label>
+                    <label [class]="labelCls">Assessed infection status <textarea rows="2" [disabled]="!editDoc" [class]="areaCls" [ngModel]="part(doctorForm().d3FindingsInfectionStatus, 1)" (ngModelChange)="patchDoctorPart('d3FindingsInfectionStatus', 1, $event, 2)"></textarea></label>
                     <label [class]="labelCls">Specific instruction and next due date <textarea rows="2" [disabled]="!editDoc" [class]="areaCls" [ngModel]="doctorForm().d3SpecificInstructionNextDue" (ngModelChange)="patchDoctor('d3SpecificInstructionNextDue', $event)"></textarea></label>
                   </div>
                 </div>
@@ -946,9 +992,12 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
                       <tr>
                         <th class="px-3 py-2.5">Scheduled Date/Time</th>
-                        <th class="px-3 py-2.5">Attendance / Actual Session</th>
-                        <th class="px-3 py-2.5">Reason / Patient Contacted</th>
-                        <th class="px-3 py-2.5">Medical Decision / New Date</th>
+                        <th class="px-3 py-2.5">Attendance</th>
+                        <th class="px-3 py-2.5">Actual Session</th>
+                        <th class="px-3 py-2.5">Reason</th>
+                        <th class="px-3 py-2.5">Patient Contacted</th>
+                        <th class="px-3 py-2.5">Medical Decision</th>
+                        <th class="px-3 py-2.5">New Date</th>
                         @if (editE2) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                       </tr>
                     </thead>
@@ -956,9 +1005,12 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       @for (row of nurseForm().attendanceDeviations; track $index; let i = $index) {
                         <tr class="border-t border-slate-100">
                           <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="row.scheduledDateTime" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'scheduledDateTime', $event)" /></td>
-                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="row.attendanceSession" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'attendanceSession', $event)" /></td>
-                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="row.reasonContacted" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'reasonContacted', $event)" /></td>
-                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="row.medicalDecisionDate" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'medicalDecisionDate', $event)" /></td>
+                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.attendanceSession, 0)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'attendanceSession', joinPart(row.attendanceSession, 0, $event, 2))" /></td>
+                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.attendanceSession, 1)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'attendanceSession', joinPart(row.attendanceSession, 1, $event, 2))" /></td>
+                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.reasonContacted, 0)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'reasonContacted', joinPart(row.reasonContacted, 0, $event, 2))" /></td>
+                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.reasonContacted, 1)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'reasonContacted', joinPart(row.reasonContacted, 1, $event, 2))" /></td>
+                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.medicalDecisionDate, 0)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'medicalDecisionDate', joinPart(row.medicalDecisionDate, 0, $event, 2))" /></td>
+                          <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.medicalDecisionDate, 1)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'medicalDecisionDate', joinPart(row.medicalDecisionDate, 1, $event, 2))" /></td>
                           @if (editE2) {
                             <td class="p-2 text-center">
                               <button type="button" [disabled]="nurseForm().attendanceDeviations.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('attendanceDeviations', i)"><app-icon name="minus" className="h-4 w-4" /></button>
@@ -993,7 +1045,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
                         <tr>
                           <th class="px-3 py-2.5">HICC / CAPA Reference</th>
-                          <th class="px-3 py-2.5">Patient-Level Action / Due Date</th>
+                          <th class="px-3 py-2.5">Patient-Level Action</th>
+                          <th class="px-3 py-2.5">Due Date</th>
                           <th class="px-3 py-2.5">Owner</th>
                           <th class="px-3 py-2.5">Verified Closure Evidence</th>
                           @if (editE3) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
@@ -1003,7 +1056,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                         @for (row of nurseForm().capaLinkage; track $index; let i = $index) {
                           <tr class="border-t border-slate-100">
                             <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="row.reference" (ngModelChange)="updateNurseTable('capaLinkage', i, 'reference', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="row.actionDueDate" (ngModelChange)="updateNurseTable('capaLinkage', i, 'actionDueDate', $event)" /></td>
+                            <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="part(row.actionDueDate, 0)" (ngModelChange)="updateNurseTable('capaLinkage', i, 'actionDueDate', joinPart(row.actionDueDate, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="part(row.actionDueDate, 1)" (ngModelChange)="updateNurseTable('capaLinkage', i, 'actionDueDate', joinPart(row.actionDueDate, 1, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="row.owner" (ngModelChange)="updateNurseTable('capaLinkage', i, 'owner', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="row.closureEvidence" (ngModelChange)="updateNurseTable('capaLinkage', i, 'closureEvidence', $event)" /></td>
                             @if (editE3) {
@@ -1077,9 +1131,12 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <label [class]="labelCls">By Sender Name <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="nurseForm().senderName" (ngModelChange)="patchNurse('senderName', $event)" /></label>
                     <label [class]="labelCls">Relation <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="nurseForm().senderRelation" (ngModelChange)="patchNurse('senderRelation', $event)" /></label>
                     <label [class]="labelCls">Contact Number <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="nurseForm().senderContact" (ngModelChange)="patchNurse('senderContact', $event)" /></label>
-                    <label [class]="labelCls">Pain score / site / onset <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="nurseForm().painScoreSiteOnset" (ngModelChange)="patchNurse('painScoreSiteOnset', $event)" /></label>
+                    <label [class]="labelCls">Pain score <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="part(nurseForm().painScoreSiteOnset, 0)" (ngModelChange)="patchNursePart('painScoreSiteOnset', 0, $event, 3)" /></label>
+                    <label [class]="labelCls">Pain site <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="part(nurseForm().painScoreSiteOnset, 1)" (ngModelChange)="patchNursePart('painScoreSiteOnset', 1, $event, 3)" /></label>
+                    <label [class]="labelCls">Pain onset <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="part(nurseForm().painScoreSiteOnset, 2)" (ngModelChange)="patchNursePart('painScoreSiteOnset', 2, $event, 3)" /></label>
                     <label [class]="labelCls">Fall Risk screening for adults <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="nurseForm().fallRiskScreening || ''" (ngModelChange)="patchNurse('fallRiskScreening', $event)" /></label>
-                    <label [class]="labelCls">AVF / AVG / CVC site &amp; infection signs <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="nurseForm().preDialysisAccessCheck" (ngModelChange)="patchNurse('preDialysisAccessCheck', $event)" /></label>
+                    <label [class]="labelCls">Access site (AVF / AVG / CVC) <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="part(nurseForm().preDialysisAccessCheck, 0)" (ngModelChange)="patchNursePart('preDialysisAccessCheck', 0, $event, 2)" /></label>
+                    <label [class]="labelCls">Infection signs <input [disabled]="!editPre" [class]="fieldCls" [ngModel]="part(nurseForm().preDialysisAccessCheck, 1)" (ngModelChange)="patchNursePart('preDialysisAccessCheck', 1, $event, 2)" /></label>
                   </div>
                 </div>
 
@@ -1157,7 +1214,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <tr>
                         <th class="px-3 py-2.5">CHECK BEFORE START</th>
                         <th class="px-3 py-2.5">Result (Y / N / NA)</th>
-                        <th class="px-3 py-2.5">Time / Exception</th>
+                        <th class="px-3 py-2.5">Time</th>
+                        <th class="px-3 py-2.5">Exception</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1174,7 +1232,8 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                               }
                             </div>
                           </td>
-                          <td class="p-2"><input [disabled]="!editPreUse" [class]="cellCls" [ngModel]="row.timeException" (ngModelChange)="updatePreUseRow(i, 'timeException', $event)" /></td>
+                          <td class="p-2"><input [disabled]="!editPreUse" [class]="cellCls" [ngModel]="part(row.timeException, 0)" (ngModelChange)="updatePreUseRow(i, 'timeException', joinPart(row.timeException, 0, $event, 2))" /></td>
+                          <td class="p-2"><input [disabled]="!editPreUse" [class]="cellCls" [ngModel]="part(row.timeException, 1)" (ngModelChange)="updatePreUseRow(i, 'timeException', joinPart(row.timeException, 1, $event, 2))" /></td>
                         </tr>
                       }
                     </tbody>
@@ -1241,15 +1300,27 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                     <table class="w-full min-w-[640px] text-left text-sm">
                       <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
-                        <tr><th class="px-3 py-2.5">Time</th><th class="px-3 py-2.5">Medicine / fluid / blood product, dose</th><th class="px-3 py-2.5">Route / rate / order ref</th><th class="px-3 py-2.5">Administered by / sign</th>@if (editMeds) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }</tr>
+                        <tr>
+                          <th class="px-3 py-2.5">Time</th>
+                          <th class="px-3 py-2.5">Medicine / fluid / blood product, dose</th>
+                          <th class="px-3 py-2.5">Route</th>
+                          <th class="px-3 py-2.5">Rate</th>
+                          <th class="px-3 py-2.5">Order ref</th>
+                          <th class="px-3 py-2.5">Administered by</th>
+                          <th class="px-3 py-2.5">Sign</th>
+                          @if (editMeds) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
+                        </tr>
                       </thead>
                       <tbody>
                         @for (row of nurseForm().medicationRows; track $index; let i = $index) {
                           <tr class="border-t border-slate-100">
                             <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="row.time" (ngModelChange)="updateNurseTable('medicationRows', i, 'time', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="row.medicineDose" (ngModelChange)="updateNurseTable('medicationRows', i, 'medicineDose', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="row.routeOrderRef" (ngModelChange)="updateNurseTable('medicationRows', i, 'routeOrderRef', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="row.administeredBy" (ngModelChange)="updateNurseTable('medicationRows', i, 'administeredBy', $event)" /></td>
+                            <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.routeOrderRef, 0)" (ngModelChange)="updateNurseTable('medicationRows', i, 'routeOrderRef', joinPart(row.routeOrderRef, 0, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.routeOrderRef, 1)" (ngModelChange)="updateNurseTable('medicationRows', i, 'routeOrderRef', joinPart(row.routeOrderRef, 1, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.routeOrderRef, 2)" (ngModelChange)="updateNurseTable('medicationRows', i, 'routeOrderRef', joinPart(row.routeOrderRef, 2, $event, 3))" /></td>
+                            <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.administeredBy, 0)" (ngModelChange)="updateNurseTable('medicationRows', i, 'administeredBy', joinPart(row.administeredBy, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.administeredBy, 1)" (ngModelChange)="updateNurseTable('medicationRows', i, 'administeredBy', joinPart(row.administeredBy, 1, $event, 2))" /></td>
                             @if (editMeds) {
                               <td class="p-2 text-center"><button type="button" [disabled]="nurseForm().medicationRows.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('medicationRows', i)"><app-icon name="minus" className="h-4 w-4" /></button></td>
                             }
@@ -1273,13 +1344,22 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                     <table class="w-full min-w-[640px] text-left text-sm">
                       <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
-                        <tr><th class="px-3 py-2.5">Event / time</th><th class="px-3 py-2.5">Response / medical contact time</th><th class="px-3 py-2.5">Doctor instruction and clinical outcome</th>@if (editComps) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }</tr>
+                        <tr>
+                          <th class="px-3 py-2.5">Event</th>
+                          <th class="px-3 py-2.5">Time</th>
+                          <th class="px-3 py-2.5">Response</th>
+                          <th class="px-3 py-2.5">Medical contact time</th>
+                          <th class="px-3 py-2.5">Doctor instruction and clinical outcome</th>
+                          @if (editComps) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
+                        </tr>
                       </thead>
                       <tbody>
                         @for (row of nurseForm().complicationRows; track $index; let i = $index) {
                           <tr class="border-t border-slate-100">
-                            <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="row.eventTime" (ngModelChange)="updateNurseTable('complicationRows', i, 'eventTime', $event)" /></td>
-                            <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="row.responseContactTime" (ngModelChange)="updateNurseTable('complicationRows', i, 'responseContactTime', $event)" /></td>
+                            <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="part(row.eventTime, 0)" (ngModelChange)="updateNurseTable('complicationRows', i, 'eventTime', joinPart(row.eventTime, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="part(row.eventTime, 1)" (ngModelChange)="updateNurseTable('complicationRows', i, 'eventTime', joinPart(row.eventTime, 1, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="part(row.responseContactTime, 0)" (ngModelChange)="updateNurseTable('complicationRows', i, 'responseContactTime', joinPart(row.responseContactTime, 0, $event, 2))" /></td>
+                            <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="part(row.responseContactTime, 1)" (ngModelChange)="updateNurseTable('complicationRows', i, 'responseContactTime', joinPart(row.responseContactTime, 1, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="row.doctorInstructionOutcome" (ngModelChange)="updateNurseTable('complicationRows', i, 'doctorInstructionOutcome', $event)" /></td>
                             @if (editComps) {
                               <td class="p-2 text-center"><button type="button" [disabled]="nurseForm().complicationRows.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('complicationRows', i)"><app-icon name="minus" className="h-4 w-4" /></button></td>
@@ -1330,7 +1410,9 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 <div [class]="subCardCls">
                   <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Disposition, Review &amp; Next HD Plan</h5>
                   <div [class]="fieldGridCls">
-                    <label [class]="labelCls">Access haemostasis / bleeding / site <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().accessHaemostasis" (ngModelChange)="patchNurse('accessHaemostasis', $event)" /></label>
+                    <label [class]="labelCls">Access haemostasis <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="part(nurseForm().accessHaemostasis, 0)" (ngModelChange)="patchNursePart('accessHaemostasis', 0, $event, 3)" /></label>
+                    <label [class]="labelCls">Bleeding <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="part(nurseForm().accessHaemostasis, 1)" (ngModelChange)="patchNursePart('accessHaemostasis', 1, $event, 3)" /></label>
+                    <label [class]="labelCls">Access site <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="part(nurseForm().accessHaemostasis, 2)" (ngModelChange)="patchNursePart('accessHaemostasis', 2, $event, 3)" /></label>
                     <label [class]="labelCls">Intradialytic complication resolved? <select [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().complicationResolved" (ngModelChange)="patchNurse('complicationResolved', $event)"><option value="">Select</option><option value="Y">Y</option><option value="N">N</option><option value="NA">NA</option></select></label>
                     <label [class]="labelCls">Medical review required? <select [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().medicalReviewRequired" (ngModelChange)="patchNurse('medicalReviewRequired', $event)"><option value="">Select</option><option value="Y">Y</option><option value="N">N</option></select></label>
                     <label [class]="labelCls">Clinically stable <select [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().clinicallyStable" (ngModelChange)="patchNurse('clinicallyStable', $event)"><option value="">Select</option><option value="Y">Y</option><option value="N">N</option></select></label>
@@ -1339,8 +1421,10 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <label [class]="labelCls">HCV <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().postHcv || ''" (ngModelChange)="patchNurse('postHcv', $event)" /></label>
                     <label [class]="labelCls">HICC follow-up due <input type="date" [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().hiccFollowUpDue" (ngModelChange)="patchNurse('hiccFollowUpDue', $event)" /></label>
                     <label [class]="labelCls">Next HD scheduled date <input type="date" [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().nextHdDate || ''" (ngModelChange)="patchNurse('nextHdDate', $event)" /></label>
-                    <label [class]="labelCls + ' md:col-span-2 lg:col-span-3'">Next HD date/time / transport instructions <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="nurseForm().nextHdInstructions" (ngModelChange)="patchNurse('nextHdInstructions', $event)" /></label>
-                    <label [class]="labelCls + ' md:col-span-2 lg:col-span-3'">Patient / caregiver advice and return precautions <textarea rows="2" [disabled]="!editPost" [class]="areaCls" [ngModel]="nurseForm().patientAdvice" (ngModelChange)="patchNurse('patientAdvice', $event)"></textarea></label>
+                    <label [class]="labelCls">Next HD time <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="part(nurseForm().nextHdInstructions, 0)" (ngModelChange)="patchNursePart('nextHdInstructions', 0, $event, 2)" /></label>
+                    <label [class]="labelCls + ' md:col-span-2'">Transport instructions <input [disabled]="!editPost" [class]="fieldCls" [ngModel]="part(nurseForm().nextHdInstructions, 1)" (ngModelChange)="patchNursePart('nextHdInstructions', 1, $event, 2)" /></label>
+                    <label [class]="labelCls + ' md:col-span-2'">Patient / caregiver advice <textarea rows="2" [disabled]="!editPost" [class]="areaCls" [ngModel]="part(nurseForm().patientAdvice, 0)" (ngModelChange)="patchNursePart('patientAdvice', 0, $event, 2)"></textarea></label>
+                    <label [class]="labelCls">Return precautions <textarea rows="2" [disabled]="!editPost" [class]="areaCls" [ngModel]="part(nurseForm().patientAdvice, 1)" (ngModelChange)="patchNursePart('patientAdvice', 1, $event, 2)"></textarea></label>
                   </div>
                 </div>
 
@@ -2560,8 +2644,18 @@ export class PatientFormsWorkspaceComponent {
     this.saveMessage.set(`Edit request submitted for ${target} form.`);
   }
 
+  readonly part = getSplitPart;
+  readonly joinPart = setSplitPart;
+
   patchNurse<K extends keyof NurseFormData>(key: K, value: NurseFormData[K]): void {
     this.nurseForm.update(curr => ({ ...curr, [key]: value }));
+  }
+
+  patchNursePart(key: keyof NurseFormData, index: number, value: string, total: number): void {
+    this.nurseForm.update(curr => ({
+      ...curr,
+      [key]: setSplitPart(curr[key] as string | undefined, index, value, total),
+    }));
   }
 
   patchNurseMany(patch: Partial<NurseFormData>): void {
@@ -2570,6 +2664,13 @@ export class PatientFormsWorkspaceComponent {
 
   patchDoctor<K extends keyof DoctorFormData>(key: K, value: DoctorFormData[K]): void {
     this.doctorForm.update(curr => ({ ...curr, [key]: value }));
+  }
+
+  patchDoctorPart(key: keyof DoctorFormData, index: number, value: string, total: number): void {
+    this.doctorForm.update(curr => ({
+      ...curr,
+      [key]: setSplitPart(curr[key] as string | undefined, index, value, total),
+    }));
   }
 
   patchDocNested<K extends 'hcvAcquisitionSummary' | 'suspectedInfectionReferral' | 'viralInterventions' | 'specialInfectionControl'>(
@@ -2581,6 +2682,22 @@ export class PatientFormsWorkspaceComponent {
       ...curr,
       [group]: { ...(curr[group] as unknown as Record<string, string>), [field]: value },
     }));
+  }
+
+  patchDocNestedPart<K extends 'hcvAcquisitionSummary' | 'suspectedInfectionReferral' | 'viralInterventions' | 'specialInfectionControl'>(
+    group: K,
+    field: string,
+    index: number,
+    value: string,
+    total: number
+  ): void {
+    this.doctorForm.update(curr => {
+      const obj = (curr[group] as unknown as Record<string, string>) || {};
+      return {
+        ...curr,
+        [group]: { ...obj, [field]: setSplitPart(obj[field], index, value, total) },
+      };
+    });
   }
 
   patchTech<K extends keyof TechnicianFormData>(key: K, value: TechnicianFormData[K]): void {

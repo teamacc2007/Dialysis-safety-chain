@@ -10,6 +10,7 @@ import {
   NurseFormData,
   TechnicianItemCheckRow,
 } from '../../models/dialysis.models';
+import { getSplitPart, setSplitPart } from './form-step-helpers';
 
 export function createDefaultNurseForm(patient: ClinicalRecord): NurseFormData {
   const existing = patient.nurseForm;
@@ -174,8 +175,12 @@ export function createDefaultNurseForm(patient: ClinicalRecord): NurseFormData {
         <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500">A2. Baseline Clinical &amp; Renal Profile</h5>
         <div [class]="gridCls()">
           <label [class]="labelCls">
-            Primary renal diagnosis / CKD cause
-            <input name="a2PrimaryRenalDiagnosis" [disabled]="!editable()" [class]="fieldCls" [ngModel]="data().primaryRenalDiagnosis" (ngModelChange)="emitPatch('primaryRenalDiagnosis', $event)" />
+            Primary renal diagnosis
+            <input name="a2PrimaryRenalDiagnosis" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().primaryRenalDiagnosis, 0)" (ngModelChange)="emitPart('primaryRenalDiagnosis', 0, $event, 2)" />
+          </label>
+          <label [class]="labelCls">
+            CKD cause
+            <input name="a2CkdCause" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().primaryRenalDiagnosis, 1)" (ngModelChange)="emitPart('primaryRenalDiagnosis', 1, $event, 2)" />
           </label>
           <label [class]="labelCls">
             CKD stage
@@ -189,16 +194,32 @@ export function createDefaultNurseForm(patient: ClinicalRecord): NurseFormData {
             </select>
           </label>
           <label [class]="labelCls">
-            Diabetes / hypertension / CVD
-            <input name="a2Comorbidities" [disabled]="!editable()" [class]="fieldCls" [ngModel]="data().comorbidities" (ngModelChange)="emitPatch('comorbidities', $event)" />
+            Diabetes
+            <input name="a2Diabetes" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().comorbidities, 0)" (ngModelChange)="emitPart('comorbidities', 0, $event, 3)" />
           </label>
           <label [class]="labelCls">
-            Other comorbidities / immunosuppression
-            <input name="a2OtherComorbidities" [disabled]="!editable()" [class]="fieldCls" [ngModel]="data().otherComorbidities" (ngModelChange)="emitPatch('otherComorbidities', $event)" />
+            Hypertension
+            <input name="a2Hypertension" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().comorbidities, 1)" (ngModelChange)="emitPart('comorbidities', 1, $event, 3)" />
           </label>
           <label [class]="labelCls">
-            Allergies / previous adverse reactions
-            <input name="a2Allergies" [disabled]="!editable()" [class]="fieldCls" [ngModel]="data().allergies" (ngModelChange)="emitPatch('allergies', $event)" />
+            Cardiovascular disease
+            <input name="a2Cvd" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().comorbidities, 2)" (ngModelChange)="emitPart('comorbidities', 2, $event, 3)" />
+          </label>
+          <label [class]="labelCls">
+            Other comorbidities
+            <input name="a2OtherComorbidities" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().otherComorbidities, 0)" (ngModelChange)="emitPart('otherComorbidities', 0, $event, 2)" />
+          </label>
+          <label [class]="labelCls">
+            Immunosuppression
+            <input name="a2Immunosuppression" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().otherComorbidities, 1)" (ngModelChange)="emitPart('otherComorbidities', 1, $event, 2)" />
+          </label>
+          <label [class]="labelCls">
+            Allergies
+            <input name="a2Allergies" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().allergies, 0)" (ngModelChange)="emitPart('allergies', 0, $event, 2)" />
+          </label>
+          <label [class]="labelCls">
+            Previous adverse reactions
+            <input name="a2AdverseReactions" [disabled]="!editable()" [class]="fieldCls" [ngModel]="part(data().allergies, 1)" (ngModelChange)="emitPart('allergies', 1, $event, 2)" />
           </label>
           <label [class]="labelCls">
             Residual urine output (mL/day)
@@ -258,7 +279,14 @@ export class CaseSheetA1A2FieldsComponent {
       : 'grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3';
   }
 
+  readonly part = getSplitPart;
+
   emitPatch<K extends keyof NurseFormData>(key: K, value: NurseFormData[K]): void {
     this.patchChange.emit({ [key]: value } as Partial<NurseFormData>);
+  }
+
+  emitPart(key: 'primaryRenalDiagnosis' | 'comorbidities' | 'otherComorbidities' | 'allergies', index: number, value: string, total: number): void {
+    const next = setSplitPart(this.data()[key], index, value, total);
+    this.emitPatch(key, next);
   }
 }

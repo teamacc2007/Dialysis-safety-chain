@@ -23,11 +23,13 @@ import { DialogComponent } from '../shared/dialog.component';
 import {
   focusFirstInvalidField,
   FormStepBarComponent,
+  getSplitPart,
   ICON_ADD_BTN_CLS,
   ICON_REMOVE_BTN_CLS,
   INVALID_FIELD_CLS,
   isBlankValue,
   scrollToStepTop,
+  setSplitPart,
 } from '../shared/form-step-helpers';
 import { IconComponent } from '../shared/icon.component';
 
@@ -730,16 +732,16 @@ function buildInitialDoctorForm(
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                  Qb (mL/min) / Qd (mL/min)
+                  Qb (mL/min)
                   <input
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
                     [class]="fieldCls('precautions', form().qbQd)"
                     [attr.data-invalid]="showError('precautions', form().qbQd) ? 'true' : null"
-                    [ngModel]="form().qbQd"
-                    (ngModelChange)="setField('qbQd', $event)"
-                    placeholder="e.g. 300 / 500"
+                    [ngModel]="part(form().qbQd, 0)"
+                    (ngModelChange)="setPart('qbQd', 0, $event, 2)"
+                    placeholder="e.g. 300"
                   />
                   @if (showError('precautions', form().qbQd)) {
                     <span class="text-xs font-medium text-red-600">Required</span>
@@ -747,16 +749,29 @@ function buildInitialDoctorForm(
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                  Target dry weight / Usual UF plan
+                  Qd (mL/min)
+                  <input
+                    type="text"
+                    [disabled]="isFrozen()"
+                    [readOnly]="isFrozen()"
+                    [class]="fieldCls('precautions', form().qbQd)"
+                    [ngModel]="part(form().qbQd, 1)"
+                    (ngModelChange)="setPart('qbQd', 1, $event, 2)"
+                    placeholder="e.g. 500"
+                  />
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Target dry weight
                   <input
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
                     [class]="fieldCls('precautions', form().targetDryWeightUfPlan)"
                     [attr.data-invalid]="showError('precautions', form().targetDryWeightUfPlan) ? 'true' : null"
-                    [ngModel]="form().targetDryWeightUfPlan"
-                    (ngModelChange)="setField('targetDryWeightUfPlan', $event)"
-                    placeholder="e.g. 64.5 kg / Max 10 mL/kg/hr"
+                    [ngModel]="part(form().targetDryWeightUfPlan, 0)"
+                    (ngModelChange)="setPart('targetDryWeightUfPlan', 0, $event, 2)"
+                    placeholder="e.g. 64.5 kg"
                   />
                   @if (showError('precautions', form().targetDryWeightUfPlan)) {
                     <span class="text-xs font-medium text-red-600">Required</span>
@@ -764,20 +779,72 @@ function buildInitialDoctorForm(
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                  Dialysate Na / K / Ca / HCO3
+                  Usual UF plan
+                  <input
+                    type="text"
+                    [disabled]="isFrozen()"
+                    [readOnly]="isFrozen()"
+                    [class]="fieldCls('precautions', form().targetDryWeightUfPlan)"
+                    [ngModel]="part(form().targetDryWeightUfPlan, 1)"
+                    (ngModelChange)="setPart('targetDryWeightUfPlan', 1, $event, 2)"
+                    placeholder="e.g. Max 10 mL/kg/hr"
+                  />
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Dialysate Na
                   <input
                     type="text"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
                     [class]="fieldCls('precautions', form().dialysateComposition)"
                     [attr.data-invalid]="showError('precautions', form().dialysateComposition) ? 'true' : null"
-                    [ngModel]="form().dialysateComposition"
-                    (ngModelChange)="setField('dialysateComposition', $event)"
-                    placeholder="e.g. Na 138 / K 2.0 / Ca 1.5 / HCO3 35"
+                    [ngModel]="part(form().dialysateComposition, 0)"
+                    (ngModelChange)="setPart('dialysateComposition', 0, $event, 4)"
+                    placeholder="e.g. 138"
                   />
                   @if (showError('precautions', form().dialysateComposition)) {
                     <span class="text-xs font-medium text-red-600">Required</span>
                   }
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Dialysate K
+                  <input
+                    type="text"
+                    [disabled]="isFrozen()"
+                    [readOnly]="isFrozen()"
+                    [class]="fieldCls('precautions', form().dialysateComposition)"
+                    [ngModel]="part(form().dialysateComposition, 1)"
+                    (ngModelChange)="setPart('dialysateComposition', 1, $event, 4)"
+                    placeholder="e.g. 2.0"
+                  />
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Dialysate Ca
+                  <input
+                    type="text"
+                    [disabled]="isFrozen()"
+                    [readOnly]="isFrozen()"
+                    [class]="fieldCls('precautions', form().dialysateComposition)"
+                    [ngModel]="part(form().dialysateComposition, 2)"
+                    (ngModelChange)="setPart('dialysateComposition', 2, $event, 4)"
+                    placeholder="e.g. 1.5"
+                  />
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Dialysate HCO₃
+                  <input
+                    type="text"
+                    [disabled]="isFrozen()"
+                    [readOnly]="isFrozen()"
+                    [class]="fieldCls('precautions', form().dialysateComposition)"
+                    [ngModel]="part(form().dialysateComposition, 3)"
+                    (ngModelChange)="setPart('dialysateComposition', 3, $event, 4)"
+                    placeholder="e.g. 35"
+                  />
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -1163,21 +1230,35 @@ function buildInitialDoctorForm(
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                  Findings / assessed infection status
+                  Findings
                   <textarea
                     rows="3"
-                    aria-label="Findings / assessed infection status"
+                    aria-label="Findings"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
                     [class]="areaFieldCls('hcv', form().d3FindingsInfectionStatus)"
                     [attr.data-invalid]="showError('hcv', form().d3FindingsInfectionStatus) ? 'true' : null"
-                    [ngModel]="form().d3FindingsInfectionStatus"
-                    (ngModelChange)="setField('d3FindingsInfectionStatus', $event)"
-                    placeholder="Document infectious disease / infection-control findings and assessed infection status"
+                    [ngModel]="part(form().d3FindingsInfectionStatus, 0)"
+                    (ngModelChange)="setPart('d3FindingsInfectionStatus', 0, $event, 2)"
+                    placeholder="Document infectious disease / infection-control findings"
                   ></textarea>
                   @if (showError('hcv', form().d3FindingsInfectionStatus)) {
                     <span class="text-xs font-medium text-red-600">Required</span>
                   }
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Assessed infection status
+                  <textarea
+                    rows="3"
+                    aria-label="Assessed infection status"
+                    [disabled]="isFrozen()"
+                    [readOnly]="isFrozen()"
+                    [class]="areaFieldCls('hcv', form().d3FindingsInfectionStatus)"
+                    [ngModel]="part(form().d3FindingsInfectionStatus, 1)"
+                    (ngModelChange)="setPart('d3FindingsInfectionStatus', 1, $event, 2)"
+                    placeholder="Assessed infection status"
+                  ></textarea>
                 </label>
 
                 <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -1198,34 +1279,49 @@ function buildInitialDoctorForm(
                   }
                 </label>
 
-                <label class="grid min-w-0 max-w-xl gap-1.5 text-sm font-medium text-slate-700">
-                  <span class="flex flex-wrap items-center justify-between gap-2">
-                    <span>Specialist name / signature</span>
-                    @if (!isFrozen()) {
-                      <button
-                        type="button"
-                        class="text-xs font-semibold text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] cursor-pointer"
-                        (click)="applySpecialistSignature()"
-                      >
-                        Sign as {{ activeDoctorName() }}
-                      </button>
+                <div class="grid max-w-2xl gap-4 sm:grid-cols-2">
+                  <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                    <span class="flex flex-wrap items-center justify-between gap-2">
+                      <span>Specialist name</span>
+                      @if (!isFrozen()) {
+                        <button
+                          type="button"
+                          class="text-xs font-semibold text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] cursor-pointer"
+                          (click)="applySpecialistSignature()"
+                        >
+                          Sign as {{ activeDoctorName() }}
+                        </button>
+                      }
+                    </span>
+                    <input
+                      type="text"
+                      aria-label="Specialist name"
+                      [disabled]="isFrozen()"
+                      [readOnly]="isFrozen()"
+                      [class]="fieldCls('hcv', form().d3SpecialistNameSignature) + ' font-medium'"
+                      [attr.data-invalid]="showError('hcv', form().d3SpecialistNameSignature) ? 'true' : null"
+                      [ngModel]="part(form().d3SpecialistNameSignature, 0)"
+                      (ngModelChange)="setPart('d3SpecialistNameSignature', 0, $event, 2)"
+                      placeholder="Enter specialist name"
+                    />
+                    @if (showError('hcv', form().d3SpecialistNameSignature)) {
+                      <span class="text-xs font-medium text-red-600">Required</span>
                     }
-                  </span>
-                  <input
-                    type="text"
-                    aria-label="Specialist name / signature"
-                    [disabled]="isFrozen()"
-                    [readOnly]="isFrozen()"
-                    [class]="fieldCls('hcv', form().d3SpecialistNameSignature) + ' font-medium'"
-                    [attr.data-invalid]="showError('hcv', form().d3SpecialistNameSignature) ? 'true' : null"
-                    [ngModel]="form().d3SpecialistNameSignature"
-                    (ngModelChange)="setField('d3SpecialistNameSignature', $event)"
-                    placeholder="Enter specialist name and signature / registration"
-                  />
-                  @if (showError('hcv', form().d3SpecialistNameSignature)) {
-                    <span class="text-xs font-medium text-red-600">Required</span>
-                  }
-                </label>
+                  </label>
+                  <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                    <span>Specialist signature</span>
+                    <input
+                      type="text"
+                      aria-label="Specialist signature"
+                      [disabled]="isFrozen()"
+                      [readOnly]="isFrozen()"
+                      [class]="fieldCls('hcv', form().d3SpecialistNameSignature) + ' font-medium'"
+                      [ngModel]="part(form().d3SpecialistNameSignature, 1)"
+                      (ngModelChange)="setPart('d3SpecialistNameSignature', 1, $event, 2)"
+                      placeholder="Signature / registration"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
           </div>
@@ -1594,9 +1690,20 @@ export class DoctorPatientFormComponent {
     }));
   }
 
+  readonly part = getSplitPart;
+  readonly joinPart = setSplitPart;
+
   setField<K extends keyof DoctorFormData>(key: K, value: DoctorFormData[K]): void {
     if (this.isFrozen()) return;
     this.form.update(curr => ({ ...curr, [key]: value }));
+  }
+
+  setPart(key: keyof DoctorFormData, index: number, value: string, total: number): void {
+    if (this.isFrozen()) return;
+    this.form.update(curr => ({
+      ...curr,
+      [key]: setSplitPart(curr[key] as string | undefined, index, value, total),
+    }));
   }
 
   setSessionDuration(value: unknown): void {
