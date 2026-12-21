@@ -559,7 +559,14 @@ export class DialysisStateService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ loginId, password }),
       });
-      const data = await res.json().catch(() => ({}));
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json') || res.status === 404 || res.status === 405 || res.status >= 500) {
+        return { ok: false, offline: true };
+      }
+      const data = await res.json().catch(() => null);
+      if (!data) {
+        return { ok: false, offline: true };
+      }
       if (!res.ok || !data?.ok) {
         return { ok: false, message: data?.message || 'Invalid credentials.' };
       }
@@ -1484,12 +1491,17 @@ export class DialysisStateService {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ record: cleanRecord, booking }),
         });
-        const data = await res.json().catch(() => ({}));
-        if (res.status >= 400 && res.status < 500) {
-          return { ok: false, error: data?.message || 'Booking validation failed.' };
-        }
-        if (!res.ok) {
-          return { ok: false, error: 'Unable to save booking to database.' };
+        const contentType = res.headers.get('content-type') || '';
+        const backendAvailable =
+          contentType.includes('application/json') && res.status !== 404 && res.status !== 405 && res.status < 500;
+        if (backendAvailable) {
+          const data = await res.json().catch(() => null);
+          if (data && res.status >= 400 && res.status < 500) {
+            return { ok: false, error: data?.message || 'Booking validation failed.' };
+          }
+          if (!res.ok) {
+            return { ok: false, error: 'Unable to save booking to database.' };
+          }
         }
       } catch {
         // Offline fallback when API is unreachable
