@@ -18,6 +18,7 @@ import {
   freeSchedulingMachines,
   isInpatientRecord,
   nextSessionSequence,
+  formatClinicalText,
   patientCriticalAlert,
   requiredClinicalReports,
   resolvePatientAssignment,
@@ -243,16 +244,16 @@ export class ClinicalIntakeComponent {
       this.state.clinicalRecords().find(p => p.id.toUpperCase() === dId || p.uhid === this.identifier().trim()) ||
       (adm
         ? {
-            ...CLINICAL_SEEDS[0],
-            ...adm,
-            phone: 'Not recorded',
-            diagnosis: '',
-            uploads: {},
-            prescribed: [],
-            criticalAlert: '',
-            criticalAlertApplicable: false,
-            complication: '',
-          }
+          ...CLINICAL_SEEDS[0],
+          ...adm,
+          phone: 'Not recorded',
+          diagnosis: '',
+          uploads: {},
+          prescribed: [],
+          criticalAlert: '',
+          criticalAlertApplicable: false,
+          complication: '',
+        }
         : undefined);
 
     if (existing && (this.pathway() !== 'IP' || isInpatientRecord(existing))) return existing;
@@ -372,38 +373,38 @@ export class ClinicalIntakeComponent {
       const opdForm = this.isOpdPathway() ? this.opdA1A2() : null;
       const opdTouched = Boolean(
         opdForm &&
-          [
-            opdForm.dialysisType,
-            opdForm.dialysisVintage,
-            opdForm.firstDialysisDate,
-            opdForm.referringFacility,
-            opdForm.primaryRenalDiagnosis,
-            opdForm.ckdStage,
-            opdForm.comorbidities,
-            opdForm.otherComorbidities,
-            opdForm.allergies,
-            opdForm.residualUrineOutput,
-            opdForm.mobilityFallRisk,
-            opdForm.painAssessment,
-            opdForm.nutritionConcerns,
-            opdForm.transplantHistory,
-            opdForm.pdHistory,
-            opdForm.clinicalPriorities,
-          ].some(v => Boolean(v && v.trim()))
+        [
+          opdForm.dialysisType,
+          opdForm.dialysisVintage,
+          opdForm.firstDialysisDate,
+          opdForm.referringFacility,
+          opdForm.primaryRenalDiagnosis,
+          opdForm.ckdStage,
+          opdForm.comorbidities,
+          opdForm.otherComorbidities,
+          opdForm.allergies,
+          opdForm.residualUrineOutput,
+          opdForm.mobilityFallRisk,
+          opdForm.painAssessment,
+          opdForm.nutritionConcerns,
+          opdForm.transplantHistory,
+          opdForm.pdHistory,
+          opdForm.clinicalPriorities,
+        ].some(v => Boolean(v && v.trim()))
       );
       const savedNurseForm: NurseFormData | undefined = opdForm
         ? {
-            ...opdForm,
-            senderName: opdForm.senderName?.trim() || cleanAttenderName,
-            senderContact: opdForm.senderContact?.trim() || cleanAttenderMobile,
-            ...(opdTouched
-              ? {
-                  lastSavedAt: now,
-                  a1a2UpdatedBy: this.state.actorDisplay('OPD'),
-                  a1a2UpdatedAt: now,
-                }
-              : {}),
-          }
+          ...opdForm,
+          senderName: opdForm.senderName?.trim() || cleanAttenderName,
+          senderContact: opdForm.senderContact?.trim() || cleanAttenderMobile,
+          ...(opdTouched
+            ? {
+              lastSavedAt: now,
+              a1a2UpdatedBy: this.state.actorDisplay('OPD'),
+              a1a2UpdatedAt: now,
+            }
+            : {}),
+        }
         : patient.nurseForm;
 
       const normalRecord: ClinicalRecord = {
@@ -606,8 +607,25 @@ export class ClinicalIntakeComponent {
                 </span>
               </td>
               <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
-              <td class="max-w-56 px-2 py-3 text-slate-700">{{ p.complication || seedComplication(p) || 'Not recorded' }}</td>
-              <td class="max-w-64 whitespace-pre-wrap px-2 py-3 text-slate-700">{{ criticalAlert(p) || 'No critical alerts' }}</td>
+              <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
+              @if (showFormStatus()) {
+                <td class="px-2 py-3">
+                  <span
+                    [class]="
+                      'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ' +
+                      (p.nurseForm?.status === 'submitted'
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : p.nurseForm?.lastSavedAt
+                          ? 'bg-amber-50 text-amber-900'
+                          : 'bg-slate-100 text-slate-700')
+                    "
+                  >
+                    {{ p.nurseForm?.status === 'submitted' ? 'Submitted' : p.nurseForm?.lastSavedAt ? 'Saved' : 'Not Started' }}
+                  </span>
+                </td>
+              }
+              <td class="max-w-56 px-2 py-3 text-slate-700">{{ formatClinical(p.complication || seedComplication(p)) }}</td>
+              <td class="max-w-64 whitespace-pre-wrap px-2 py-3 text-slate-700">{{ formatClinical(criticalAlert(p)) }}</td>
             </tr>
           }
         </tbody>
@@ -642,6 +660,7 @@ export class OpdActionTableComponent {
   reqCount = (p: ClinicalRecord) => requiredClinicalReports(p).length;
   subCount = (p: ClinicalRecord) => submittedClinicalReports(p);
   criticalAlert = (p: ClinicalRecord) => patientCriticalAlert(p);
+  formatClinical = formatClinicalText;
   isEmergency = (p: ClinicalRecord) => p.pathway === 'Emergency';
   hasConcern = (p: ClinicalRecord) => Boolean(patientCriticalAlert(p) || p.complication?.trim());
 }
@@ -734,7 +753,7 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
           </div>
         }
 
-        <div [class]="isNurse() ? 'flex flex-wrap items-center justify-end gap-3' : 'sr-only'">
+        <div [class]="isNurse() ? 'flex flex-wrap items-center justify-between gap-3' : 'sr-only'">
           <h2 class="sr-only">
             {{ directory() ? 'Patient Profiles' : 'Patient records' }}
           </h2>
@@ -790,8 +809,8 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
                       <td class="px-2 py-3 font-semibold">{{ reqCount(p) }}</td>
                       <td class="px-2 py-3 font-semibold text-emerald-800">{{ subCount(p) }}</td>
                       <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
-                      <td class="max-w-56 whitespace-pre-wrap px-4 py-4">{{ criticalAlert(p) || 'None' }}</td>
-                      <td class="max-w-56 whitespace-pre-wrap px-4 py-4">{{ p.complication || 'None' }}</td>
+                      <td class="max-w-56 whitespace-pre-wrap px-4 py-4">{{ formatClinical(criticalAlert(p)) }}</td>
+                      <td class="max-w-56 whitespace-pre-wrap px-4 py-4">{{ formatClinical(p.complication) }}</td>
                     </tr>
                   }
                 </tbody>
@@ -814,7 +833,7 @@ export class ClinicalWorklistComponent {
   readonly createBooking = output<void>();
 
   readonly selectedId = signal('');
-  readonly filter = signal('All Actions');
+  readonly filter = signal('Total Cases');
 
   readonly btnCls = BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;
@@ -854,7 +873,7 @@ export class ClinicalWorklistComponent {
 
   onStatClick(label: string): void {
     if (this.isNurse()) {
-      this.filter.update(curr => (curr === label && label !== 'All Actions' ? 'All Actions' : label));
+      this.filter.update(curr => (curr === label && label !== 'Total Cases' ? 'Total Cases' : label));
     } else {
       this.doctorFilter.update(curr => (curr === label && label !== 'Total Assigned' ? 'Total Assigned' : label));
     }
@@ -864,7 +883,7 @@ export class ClinicalWorklistComponent {
     if (this.directory()) return this.state.clinicalRecords();
     if (this.isNurse()) {
       const f = this.filter();
-      if (f === 'All Actions') {
+      if (f === 'Total Cases') {
         return this.actionRows();
       }
       return this.actionRows().filter(p => p.status === f);
@@ -878,7 +897,7 @@ export class ClinicalWorklistComponent {
     if (this.isNurse()) {
       const rows = this.actionRows();
       return [
-        { label: 'All Actions', count: rows.length, icon: 'log' },
+        { label: 'Total Cases', count: rows.length, icon: 'log' },
         { label: 'Pending Schedule', count: rows.filter(p => p.status === 'Pending Schedule').length, icon: 'calendar' },
         { label: 'Awaiting Reports', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'shield' },
       ];
@@ -895,6 +914,7 @@ export class ClinicalWorklistComponent {
   reqCount = (p: ClinicalRecord) => requiredClinicalReports(p).length;
   subCount = (p: ClinicalRecord) => submittedClinicalReports(p);
   criticalAlert = (p: ClinicalRecord) => patientCriticalAlert(p);
+  formatClinical = formatClinicalText;
   isEmergency = (p: ClinicalRecord) => p.pathway === 'Emergency';
   hasConcern = (p: ClinicalRecord) => Boolean(patientCriticalAlert(p) || p.complication?.trim());
 }

@@ -26,6 +26,7 @@ import {
   machinePoolName,
   machinePoolText,
   normalizePrescribedMedications,
+  formatClinicalText,
   patientCriticalAlert,
   patientNextSchedules,
   pendingClinical,
@@ -1217,13 +1218,13 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                     {{ criticalAlertText() }}
                   </p>
                 } @else {
-                  <p class="text-sm text-slate-600">No critical alerts.</p>
+                  <p class="text-sm text-slate-600">NA</p>
                 }
               </div>
               <div>
                 <h4 class="mb-2 text-sm font-semibold">Complications</h4>
                 <p class="whitespace-pre-wrap rounded-lg bg-slate-50 p-4 text-sm leading-6 text-slate-700">
-                  {{ patient().complication || 'No complications recorded.' }}
+                  {{ formatClinical(patient().complication) }}
                 </p>
               </div>
             </div>
@@ -1519,6 +1520,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
     return t ? this.patient().uploads[t] : undefined;
   };
   criticalAlertText = () => patientCriticalAlert(this.patient());
+  formatClinical = formatClinicalText;
   readonly nextSchedules = computed(() => patientNextSchedules(this.patient(), this.bookings(), this.machines()));
   pad2 = (n?: number) => (n ? String(n).padStart(2, '0') : '');
   idwg = () => Number(this.vitals().arrival) - Number(this.vitals().dry);
@@ -1622,7 +1624,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
       { label: 'Access location', value: p.accessLocation || 'Not recorded' },
       { label: 'Clearance', value: machinePoolName(p.pool) || 'Awaiting Doctor clearance' },
       { label: 'Diagnosis', value: p.diagnosis || 'Awaiting Doctor diagnosis' },
-      { label: 'Complications', value: p.complication || (p.criticalAlertUpdatedAt ? 'No complications' : 'Not assessed') },
+      { label: 'Complications', value: formatClinicalText(p.complication) },
     ];
   }
 

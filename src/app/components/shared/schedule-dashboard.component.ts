@@ -399,7 +399,11 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
           <div class="space-y-4">
 
             <section [class]="panelCls + ' flex flex-wrap items-center justify-between gap-4 p-4 md:p-5'">
-              <div class="flex items-center gap-3.5">
+              <div class="flex flex-wrap items-center gap-3.5">
+                <button type="button" [class]="btnCls" (click)="backToMachines()">
+                  <app-icon name="chevron" className="h-4 w-4" />
+                  Back
+                </button>
                 <span class="rounded-xl bg-[#f7edf0] p-3 text-[#6B1D2F]">
                   <app-icon name="machine" className="h-7 w-7" />
                 </span>
@@ -422,8 +426,19 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
             <section class="grid gap-4 md:grid-cols-3">
               @for (sh of shifts; track sh.code) {
                 @let sessionBookings = shiftBookingsForSelectedMachine(sh.code);
-                <article [class]="panelCls + ' flex h-full flex-col overflow-hidden'">
-                  <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3.5">
+                <article
+                  [class]="
+                    (sessionBookings.length
+                      ? 'min-w-0 rounded-2xl border border-red-200 bg-red-50/75 shadow-surface transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none'
+                      : panelCls) + ' flex h-full flex-col overflow-hidden'
+                  "
+                >
+                  <header
+                    [class]="
+                      'flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ' +
+                      (sessionBookings.length ? 'border-red-200/80 bg-red-100/60' : 'border-slate-200 bg-slate-50/70')
+                    "
+                  >
                     <div class="min-w-0">
                       <h3 class="text-base font-semibold text-slate-900">{{ sh.title }}</h3>
                       <p class="mt-0.5 text-xs font-medium text-slate-600">{{ sh.timeRange }} · Code {{ sh.code }}</p>
@@ -445,10 +460,10 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                           @let details = patientDetailsForBooking(b, m);
                           <div
                             [class]="
-                              'rounded-xl border bg-white p-3.5 ' +
+                              'rounded-xl border p-3.5 ' +
                               (details.criticalAlert
-                                ? 'border-red-700 bg-red-50 ring-2 ring-red-300 shadow-[0_0_0_4px_rgba(185,28,28,0.16)]'
-                                : 'border-slate-200')
+                                ? 'border-red-700 bg-red-100 text-red-950 ring-2 ring-red-300 shadow-[0_0_0_4px_rgba(185,28,28,0.16)]'
+                                : 'border-red-200 bg-red-100 text-red-950')
                             "
                           >
                             <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
@@ -536,13 +551,6 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                 </article>
               }
             </section>
-
-            <div class="flex justify-end">
-              <button type="button" [class]="btnCls" (click)="backToMachines()">
-                <app-icon name="chevron" className="h-4 w-4" />
-                Back
-              </button>
-            </div>
           </div>
         }
       }

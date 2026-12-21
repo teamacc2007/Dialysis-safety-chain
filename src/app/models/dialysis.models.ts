@@ -1491,6 +1491,11 @@ export function patientCriticalAlert(patient: ClinicalRecord): string {
   return (patient.criticalAlert ?? CLINICAL_SEEDS.find(seed => seed.id === patient.id)?.criticalAlert ?? '').trim();
 }
 
+/** Format optional clinical text (complications / critical alerts), falling back to 'NA' when unrecorded. */
+export function formatClinicalText(value?: string | null): string {
+  return value?.trim() || 'NA';
+}
+
 export const ROLE_CLINICAL_FORMS: Partial<Record<Role, { key: 'nurseForm' | 'doctorForm' | 'technicianForm'; title: string }[]>> = {
   Nurse: [{ key: 'nurseForm', title: 'Nursing Clinical Form' }],
   Doctor: [{ key: 'doctorForm', title: 'Doctor Clinical Form' }],
