@@ -50,6 +50,7 @@ import { DialogComponent } from '../shared/dialog.component';
 import { EmptyStateArtComponent } from '../shared/empty-state-art.component';
 import { IconComponent } from '../shared/icon.component';
 import { SearchExpandComponent } from '../shared/search-expand.component';
+import { BulkUserPreviewRow, downloadUserBulkCsvTemplate, downloadUserBulkExcelTemplate, parseUserBulkFile } from '../../utils/user-bulk-import';
 import { MachineHistoryLandingComponent } from './machine-history-landing.component';
 
 @Component({
@@ -1342,7 +1343,7 @@ export class AddMachineComponent {
 @Component({
   selector: 'app-users-page',
   standalone: true,
-  imports: [FormsModule, DialogComponent, SearchExpandComponent],
+  imports: [FormsModule, DialogComponent, IconComponent, SearchExpandComponent],
   template: `
     <div class="space-y-4">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -1363,14 +1364,20 @@ export class AddMachineComponent {
             [value]="search()"
             (valueChange)="search.set($event)"
           />
-          <button type="button" [class]="primaryCls" (click)="openCreate()">Add User</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" [class]="btnCls" (click)="openBulkUpload()">
+              <app-icon name="upload" className="h-4 w-4" />
+              Bulk Upload
+            </button>
+            <button type="button" [class]="primaryCls" (click)="openCreate()">Add User</button>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
           <table class="w-full min-w-[800px] text-center text-sm">
             <thead class="bg-slate-50 text-xs text-slate-600">
               <tr>
-                @for (label of ['USER', 'USER ID', 'MOBILE', 'ROLE', 'DEPARTMENT', 'STATUS', 'EDIT']; track label) {
+                @for (label of ['USER', 'EMPLOYEE ID', 'USER ID', 'MOBILE', 'ROLE', 'DEPARTMENT', 'STATUS', 'EDIT']; track label) {
                   <th class="px-3 py-4">{{ label }}</th>
                 }
               </tr>
@@ -1382,6 +1389,7 @@ export class AddMachineComponent {
                     <strong class="block">{{ user.name }}</strong>
                     <span class="mt-1 block break-all text-sm text-slate-600">{{ user.email }}</span>
                   </td>
+                  <td class="px-3 py-4 font-mono text-xs font-semibold text-[#6B1D2F]">{{ user.employeeId || '-' }}</td>
                   <td class="px-3 py-4 font-mono">{{ user.id }}</td>
                   <td class="px-3 py-4">{{ user.mobile || 'Not recorded' }}</td>
                   <td class="px-3 py-4">{{ roleDisplay(user.role) }}</td>
@@ -1411,6 +1419,10 @@ export class AddMachineComponent {
               <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
                 Full name *
                 <input required name="name" [ngModel]="formName()" (ngModelChange)="formName.set($event)" [class]="inputCls" />
+              </label>
+              <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+                Employee ID *
+                <input required name="employeeId" [ngModel]="formEmployeeId()" (ngModelChange)="formEmployeeId.set($event)" placeholder="e.g. EMP-1045" [class]="inputCls" />
               </label>
               <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
                 User ID *
@@ -1456,8 +1468,120 @@ export class AddMachineComponent {
           </form>
         </app-dialog>
       }
-    </div>
-  `,
+      @if (bulkOpen()) {
+        <app-dialog title="Bulk Upload Users" [wide]="true" (close)="closeBulkUpload()">
+          <div class="space-y-5">
+            <!-- Step 1: Download Template -->
+            <section class="rounded-2xl border border-[#e7d4dc] bg-linear-to-br from-[#fcf6f8] to-white p-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-sm font-bold text-[#6B1D2F]">1. Download Template</h3>
+                  <p class="mt-0.5 text-xs text-slate-600">
+                    Styled Excel template with all user-creation fields (<strong class="text-slate-800">Employee ID *</strong> is mandatory) and an Instructions sheet.
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" [class]="primaryCls" (click)="downloadExcelTemplate()">
+                    <app-icon name="download" className="h-4 w-4" />
+                    Excel (.xls)
+                  </button>
+                  <button type="button" [class]="btnCls" (click)="downloadCsvTemplate()">
+                    <app-icon name="download" className="h-4 w-4" />
+                    CSV
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Step 2: Upload Filled Spreadsheet -->
+            <section class="rounded-2xl border-2 border-dashed border-[#dcc5ce] bg-[#faf7f8] p-6 text-center">
+              <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#6B1D2F] shadow-sm">
+                <app-icon name="upload" className="h-6 w-6" />
+              </span>
+              <p class="mt-3 text-sm font-semibold text-slate-800">
+                {{ bulkFileName() || '2. Upload filled spreadsheet' }}
+              </p>
+              <p class="mt-1 text-xs text-slate-500">Supports .xls (template), .csv, or .tsv files</p>
+              <label [class]="btnCls + ' mt-4 cursor-pointer'">
+                <app-icon name="upload" className="h-4 w-4" />
+                {{ bulkFileName() ? 'Choose another file' : 'Select file' }}
+                <input type="file" accept=".xls,.csv,.tsv,.xml" class="sr-only" (change)="onBulkFileSelected($event)" />
+              </label>
+            </section>
+
+            @if (bulkError()) {
+              <p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-800">
+                {{ bulkError() }}
+              </p>
+            }
+
+            <!-- Step 3: Preview & Import -->
+            @if (bulkRows().length) {
+              <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                    <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{{ bulkRows().length }} total</span>
+                    <span class="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">{{ bulkValidCount() }} valid</span>
+                    @if (bulkErrorCount() > 0) {
+                      <span class="rounded-full bg-red-50 px-3 py-1 text-red-700">{{ bulkErrorCount() }} with errors</span>
+                    }
+                  </div>
+                </div>
+
+                <div class="max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white">
+                  <table class="w-full min-w-[780px] text-left text-xs">
+                    <thead class="sticky top-0 bg-slate-50 font-semibold uppercase tracking-wide text-slate-600">
+                      <tr>
+                        <th class="px-3 py-2.5">Row</th>
+                        <th class="px-3 py-2.5">Full Name</th>
+                        <th class="px-3 py-2.5">Employee ID</th>
+                        <th class="px-3 py-2.5">User ID</th>
+                        <th class="px-3 py-2.5">Email</th>
+                        <th class="px-3 py-2.5">Mobile</th>
+                        <th class="px-3 py-2.5">Role</th>
+                        <th class="px-3 py-2.5">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      @for (r of bulkRows(); track r.rowNumber + '-' + r.id) {
+                        <tr [class]="r.valid ? '' : 'bg-red-50/60'">
+                          <td class="px-3 py-2 font-mono text-slate-500">{{ r.rowNumber }}</td>
+                          <td class="px-3 py-2 font-medium text-slate-900">{{ r.name || '-' }}</td>
+                          <td class="px-3 py-2 font-mono font-semibold text-[#6B1D2F]">{{ r.employeeId || '-' }}</td>
+                          <td class="px-3 py-2 font-mono">{{ r.id || '-' }}</td>
+                          <td class="px-3 py-2 text-slate-600">{{ r.email || '-' }}</td>
+                          <td class="px-3 py-2 font-mono">{{ r.mobile || '-' }}</td>
+                          <td class="px-3 py-2">{{ r.role ? roleDisplay(r.role) : r.roleRaw || '-' }}</td>
+                          <td class="px-3 py-2">
+                            @if (r.valid) {
+                              <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Ready</span>
+                            } @else {
+                              <span class="font-medium text-red-700">{{ r.errors.join(' · ') }}</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            }
+
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" [class]="btnCls" (click)="closeBulkUpload()">Close</button>
+              <button
+                type="button"
+                [class]="primaryCls"
+                [disabled]="bulkValidCount() === 0"
+                (click)="importBulkUsers()"
+              >
+                Import {{ bulkValidCount() }} {{ bulkValidCount() === 1 ? 'User' : 'Users' }}
+              </button>
+            </div>
+          </div>
+        </app-dialog>
+      }
+    </div>  `,
 })
 export class UsersPageComponent {
   readonly state = inject(DialysisStateService);
@@ -1477,7 +1601,14 @@ export class UsersPageComponent {
   readonly error = signal('');
 
   readonly formName = signal('');
+  readonly formEmployeeId = signal('');
   readonly formId = signal('');
+  readonly bulkOpen = signal(false);
+  readonly bulkFileName = signal('');
+  readonly bulkRows = signal<BulkUserPreviewRow[]>([]);
+  readonly bulkError = signal('');
+  readonly bulkValidCount = computed(() => this.bulkRows().filter(r => r.valid).length);
+  readonly bulkErrorCount = computed(() => this.bulkRows().filter(r => !r.valid).length);
   readonly formEmail = signal('');
   readonly formMobile = signal('');
   readonly formDepartment = signal('');
@@ -1513,6 +1644,7 @@ export class UsersPageComponent {
     this.creating.set(true);
     this.error.set('');
     this.formName.set('');
+    this.formEmployeeId.set('');
     this.formId.set('');
     this.formEmail.set('');
     this.formMobile.set('');
@@ -1526,6 +1658,7 @@ export class UsersPageComponent {
     this.editing.set(user);
     this.error.set('');
     this.formName.set(user.name);
+    this.formEmployeeId.set(user.employeeId || '');
     this.formId.set(user.id);
     this.formEmail.set(user.email);
     this.formMobile.set(user.mobile || '');
@@ -1540,19 +1673,96 @@ export class UsersPageComponent {
     this.error.set('');
   }
 
+  openBulkUpload(): void {
+    this.bulkFileName.set('');
+    this.bulkRows.set([]);
+    this.bulkError.set('');
+    this.bulkOpen.set(true);
+  }
+
+  closeBulkUpload(): void {
+    this.bulkOpen.set(false);
+    this.bulkFileName.set('');
+    this.bulkRows.set([]);
+    this.bulkError.set('');
+  }
+
+  downloadExcelTemplate(): void {
+    downloadUserBulkExcelTemplate();
+  }
+
+  downloadCsvTemplate(): void {
+    downloadUserBulkCsvTemplate();
+  }
+
+  async onBulkFileSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.bulkFileName.set(file.name);
+    this.bulkError.set('');
+    try {
+      const parsed = await parseUserBulkFile(file, this.state.users());
+      if (!parsed.length) {
+        this.bulkRows.set([]);
+        this.bulkError.set('No user rows found in the uploaded file. Please fill the template and re-upload.');
+        return;
+      }
+      this.bulkRows.set(parsed);
+    } catch {
+      this.bulkRows.set([]);
+      this.bulkError.set('Could not read this file. Please upload a valid .xls, .csv, or .tsv template.');
+    }
+  }
+
+  importBulkUsers(): void {
+    const validRows = this.bulkRows().filter(r => r.valid && r.role);
+    if (!validRows.length) return;
+    const now = new Date().toISOString();
+    const created: PortalUser[] = validRows.map(r => ({
+      id: r.id,
+      employeeId: r.employeeId,
+      name: r.name,
+      email: r.email,
+      mobile: r.mobile,
+      department: r.department,
+      role: r.role!,
+      shift: r.shift || 'Not assigned',
+      status: r.status,
+      created: now,
+    }));
+    this.state.users.update(curr => [...curr, ...created]);
+    this.state.addLog('Bulk users imported', `${created.length} user(s) created via bulk upload`);
+    this.state.showToast(`${created.length} user(s) imported successfully.`);
+    this.closeBulkUpload();
+  }
+
   submitUser(): void {
     const editingUser = this.editing();
+    const employeeId = this.formEmployeeId().trim();
     const id = this.formId().trim();
     const email = this.formEmail().trim();
+    if (!employeeId) {
+      this.error.set('Employee ID is required.');
+      return;
+    }
     const dup = this.state
       .users()
-      .some(u => u.id !== editingUser?.id && (u.id.toLowerCase() === id.toLowerCase() || u.email.toLowerCase() === email.toLowerCase()));
+      .some(
+        u =>
+          u.id !== editingUser?.id &&
+          (u.id.toLowerCase() === id.toLowerCase() ||
+            u.email.toLowerCase() === email.toLowerCase() ||
+            (u.employeeId && u.employeeId.toLowerCase() === employeeId.toLowerCase()))
+      );
     if (dup) {
-      this.error.set('This ID or email is already in use.');
+      this.error.set('This Employee ID, User ID, or email is already in use.');
       return;
     }
     const nextUser: PortalUser = {
       id,
+      employeeId,
       name: this.formName().trim(),
       email,
       mobile: this.formMobile().trim(),

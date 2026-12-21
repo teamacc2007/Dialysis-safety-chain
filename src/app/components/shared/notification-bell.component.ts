@@ -27,7 +27,8 @@ function countUnreadNotifications(state: DialysisStateService, notices: string[]
   const r = state.role();
   const noticeUnread = notices.filter(text => !state.isRoleNoticeRead(r, text)).length;
   const queryUnread = state.queryNotices().filter(q => q.unread).length;
-  return noticeUnread + queryUnread;
+  const cancelUnread = state.cancelRequestNotices().length;
+  return noticeUnread + queryUnread + cancelUnread;
 }
 
 @Component({
@@ -87,8 +88,23 @@ export class NotificationBellComponent {
         }
 
         <div class="space-y-3">
-          @if (!state.queryNotices().length && !notices().length) {
+          @if (!state.queryNotices().length && !state.cancelRequestNotices().length && !notices().length) {
             <p class="py-12 text-center text-sm text-slate-500">No notifications yet</p>
+          }
+
+          @for (cn of state.cancelRequestNotices(); track cn.patientId + '-' + cn.time) {
+            <button
+              type="button"
+              (click)="openCancelRequest(cn.patientId)"
+              class="w-full rounded-xl border border-red-200 bg-red-50 p-4 text-left transition hover:bg-red-100/80 focus-visible:ring-2 focus-visible:ring-red-600 cursor-pointer"
+            >
+              <span class="flex items-center gap-2 text-sm font-semibold text-red-900">
+                <app-icon name="flag" className="h-4 w-4 text-red-700" />
+                Case cancel request
+              </span>
+              <span class="mt-2 block text-sm font-medium text-red-950">{{ cn.text }}</span>
+              <time class="mt-2 block text-xs text-red-700">{{ formatTime(cn.time) }}</time>
+            </button>
           }
 
           @for (notice of state.queryNotices(); track notice.id) {
@@ -176,6 +192,11 @@ export class NotificationPanelComponent {
   openQuery(id: string): void {
     this.state.notificationsOpen.set(false);
     this.state.openQueries(id);
+  }
+
+  openCancelRequest(patientId: string): void {
+    this.state.notificationsOpen.set(false);
+    this.state.openClinicalPatientByKey(patientId);
   }
 
   formatTime(iso: string): string {

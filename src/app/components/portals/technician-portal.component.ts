@@ -32,6 +32,7 @@ import {
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent, ClinicalStatusComponent } from '../shared/badge.component';
 import { MonthYearSelectorsComponent } from '../shared/clean-scheduling-calendar.component';
+import { DateRangeFilterComponent, matchesPatientDateRange } from '../shared/date-range-filter.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
 import { PhotoProofComponent, UploadControlComponent } from '../shared/photo-proof.component';
@@ -1265,7 +1266,7 @@ export class MachineScheduleComponent {
 @Component({
   selector: 'app-technician-patient-queue',
   standalone: true,
-  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, DateRangeFilterComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -1310,13 +1311,16 @@ export class MachineScheduleComponent {
                 {{ visible().length }} {{ visible().length === 1 ? 'patient' : 'patients' }}
               </span>
             </div>
-            <app-search-expand
+            <div class="flex flex-wrap items-center gap-2">
+              <app-date-range-filter [(from)]="fromDate" [(to)]="toDate" />
+              <app-search-expand
               ariaLabel="Search technician patient queue"
               placeholder="Search patient, UHID, or machine..."
               expandedClass="w-56 sm:w-72"
               [value]="query()"
               (valueChange)="query.set($event)"
             />
+            </div>
           </div>
 
           <app-opd-action-table [records]="visible()" [showFormStatus]="true" (openPatient)="selectedId.set($event)" />
@@ -1337,6 +1341,8 @@ export class MachineScheduleComponent {
 export class TechnicianPatientQueueComponent {
   readonly state = inject(DialysisStateService);
   readonly query = signal('');
+  readonly fromDate = signal('');
+  readonly toDate = signal('');
   readonly sectionFilter = signal<'All' | 'Treatment & Equipment' | 'Pre-Use Verification' | 'Intradialytic Observations'>('All');
   readonly selectedId = signal('');
 
@@ -1367,15 +1373,24 @@ export class TechnicianPatientQueueComponent {
     const q = this.query().trim().toLowerCase();
     return this.pendingRecords().filter(p => {
       if (sec !== 'All' && !pendingTechnicianFormSections(p).includes(sec)) return false;
+      if (!matchesPatientDateRange(p, this.state.bookings(), this.fromDate(), this.toDate())) return false;
       if (!q) return true;
       return `${p.name} ${p.id} ${p.uhid || ''} ${this.machineSummary(p)}`.toLowerCase().includes(q);
     });
   });
 
   hasAssignedMachine(p: ClinicalRecord): boolean {
-    if (p.assignedMachineId) return true;
-    if (/HD-?\d+/i.test(p.schedule || p.sessionId || '')) return true;
-    return this.state.bookings().some(b => b.patient === p.name && Boolean(b.machine));
+    if (p.status === 'Cancelled') return false;
+    const isScheduledStatus = ['Scheduled', 'In Session', 'Pending Schedule'].includes(p.status);
+    if (p.assignedMachineId === 4 && (isScheduledStatus || Boolean(p.schedule || p.sessionId))) return true;
+    if (/HD-?0?4\b/i.test(p.schedule || p.sessionId || '')) return true;
+    const nameLower = p.name.trim().toLowerCase();
+    return this.state.bookings().some(
+      b =>
+        b.machine === 4 &&
+        b.status !== 'Completed' &&
+        ((p.sessionId && b.id === p.sessionId) || b.patient.trim().toLowerCase() === nameLower)
+    );
   }
 
   pendingSections(p: ClinicalRecord): string[] {

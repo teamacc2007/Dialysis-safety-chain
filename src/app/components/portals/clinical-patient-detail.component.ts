@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, effect, input, OnInit, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   BTN_CLS,
@@ -37,8 +37,13 @@ import {
   validOrderId,
   validVitals,
   Machine,
+  MachineLockDocument,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
   formatDateTimeDDMMYYYY,
 } from '../../models/dialysis.models';
+import { DialysisStateService } from '../../services/dialysis-state.service';
 import { SafeUrlPipe } from '../../pipes/safe-url.pipe';
 import { ClinicalStatusComponent } from '../shared/badge.component';
 import { ClinicalSchedulingModalComponent } from '../shared/clean-scheduling-calendar.component';
@@ -140,36 +145,54 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
       }
 
       <header class="rounded-xl bg-[#6B1D2F] p-4 text-white shadow-sm md:p-5">
-        <div class="flex flex-wrap items-center gap-3">
-          <h2 class="text-2xl font-semibold outline-none">{{ patient().name }}</h2>
-          <span class="rounded-lg bg-white px-3 py-1 font-mono text-sm text-[#6B1D2F]">{{ patient().id }}</span>
-          <app-clinical-status [status]="patient().status" />
-          <span
-            [class]="
-              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ' +
-              (patient().nurseForm?.status === 'submitted'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : patient().nurseForm?.lastSavedAt
-                  ? 'border-amber-200 bg-amber-50 text-amber-900'
-                  : 'border-white/30 bg-white/15 text-white')
-            "
-          >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="text-2xl font-semibold outline-none">{{ patient().name }}</h2>
+            <span class="rounded-lg bg-white px-3 py-1 font-mono text-sm text-[#6B1D2F]">{{ patient().id }}</span>
+            <app-clinical-status [status]="patient().status" />
             <span
               [class]="
-                'h-1.5 w-1.5 rounded-full ' +
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ' +
                 (patient().nurseForm?.status === 'submitted'
-                  ? 'bg-emerald-600'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                   : patient().nurseForm?.lastSavedAt
-                    ? 'bg-amber-500'
-                    : 'bg-white/70')
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-white/30 bg-white/15 text-white')
               "
-            ></span>
-            Form: {{ patient().nurseForm?.status === 'submitted' ? 'Submitted' : patient().nurseForm?.lastSavedAt ? 'Saved' : 'Not Started' }}
-          </span>
-          @if (patient().pathway === 'Emergency') {
-            <span class="rounded-full border border-red-200 bg-red-600 px-3 py-1 text-xs font-bold tracking-wide text-white shadow-xs">
-              EMERGENCY
+            >
+              <span
+                [class]="
+                  'h-1.5 w-1.5 rounded-full ' +
+                  (patient().nurseForm?.status === 'submitted'
+                    ? 'bg-emerald-600'
+                    : patient().nurseForm?.lastSavedAt
+                      ? 'bg-amber-500'
+                      : 'bg-white/70')
+                "
+              ></span>
+              Form: {{ patient().nurseForm?.status === 'submitted' ? 'Submitted' : patient().nurseForm?.lastSavedAt ? 'Saved' : 'Not Started' }}
             </span>
+            @if (patient().cancelRequest?.status === 'pending') {
+              <span class="rounded-full border border-amber-200 bg-amber-400/95 px-2.5 py-0.5 text-[11px] font-bold text-amber-950">
+                Cancel Requested
+              </span>
+            }
+            @if (patient().pathway === 'Emergency') {
+              <span class="rounded-full border border-red-200 bg-red-600 px-3 py-1 text-xs font-bold tracking-wide text-white shadow-xs">
+                EMERGENCY
+              </span>
+            }
+          </div>
+
+          @if (canShowCancelButton()) {
+            <button
+              type="button"
+              (click)="openCancelModal()"
+              class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/80 bg-white px-4 text-xs font-semibold text-red-700 shadow-[0_2px_8px_rgba(35,5,17,0.18)] transition hover:bg-red-50 hover:text-red-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#6B1D2F] cursor-pointer"
+            >
+              <app-icon name="close" className="h-3.5 w-3.5 stroke-[2.2]" />
+              Cancel
+            </button>
           }
         </div>
         @if (nextSchedules().length) {
@@ -193,6 +216,194 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
           </div>
         }
       </header>
+
+      @if (patient().status === 'Cancelled') {
+        <section class="rounded-xl border-2 border-red-300 bg-red-50 p-4 text-red-950">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold uppercase tracking-wide text-red-800">Case Cancelled</h3>
+            @if (patient().cancelledAt) {
+              <span class="text-xs font-medium text-red-700">
+                {{ patient().cancelledBy }} · {{ formatDate(patient().cancelledAt!) }}
+              </span>
+            }
+          </div>
+          @if (patient().cancelReason) {
+            <p class="mt-2 whitespace-pre-wrap text-sm text-red-900">{{ patient().cancelReason }}</p>
+          }
+          @if (patient().cancelRequest?.documents?.length) {
+            <ul class="mt-3 space-y-1.5">
+              @for (doc of patient().cancelRequest!.documents; track doc.id) {
+                <li class="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs">
+                  <span class="truncate font-medium text-slate-800">{{ doc.name }}</span>
+                  <button
+                    type="button"
+                    aria-label="Preview document"
+                    title="Preview"
+                    (click)="cancelPreviewDoc.set(doc)"
+                    class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-[#6B1D2F] hover:bg-[#faf0f3] cursor-pointer"
+                  >
+                    <app-icon name="eye" className="h-4 w-4" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+
+      @if (patient().cancelRequest?.status === 'pending' && patient().status !== 'Cancelled') {
+        @let creq = patient().cancelRequest!;
+        <section class="rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <h3 class="font-semibold text-amber-950">Case Cancel Request</h3>
+              <p class="mt-1 whitespace-pre-wrap text-sm text-slate-800">{{ creq.reason }}</p>
+              <p class="mt-2 text-xs text-slate-600">
+                Requested by {{ creq.requestedBy }} ({{ creq.requestedRole }}) · {{ formatDate(creq.requestedAt) }}
+              </p>
+            </div>
+            @if (isCancelApprover()) {
+              <div class="flex shrink-0 gap-2">
+                <button type="button" [class]="btnCls" (click)="decideCancelRequest(false)">Reject</button>
+                <button
+                  type="button"
+                  (click)="decideCancelRequest(true)"
+                  class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-red-800 cursor-pointer"
+                >
+                  Approve
+                </button>
+              </div>
+            } @else {
+              <span class="rounded-full bg-amber-200/80 px-3 py-1 text-xs font-semibold text-amber-950">Pending Approval</span>
+            }
+          </div>
+          @if (creq.documents.length) {
+            <ul class="mt-3 space-y-1.5 border-t border-amber-200 pt-3">
+              @for (doc of creq.documents; track doc.id) {
+                <li class="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs">
+                  <span class="truncate font-medium text-slate-800">{{ doc.name }}</span>
+                  <button
+                    type="button"
+                    aria-label="Preview document"
+                    title="Preview"
+                    (click)="cancelPreviewDoc.set(doc)"
+                    class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-[#6B1D2F] hover:bg-[#faf0f3] cursor-pointer"
+                  >
+                    <app-icon name="eye" className="h-4 w-4" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+
+      @if (cancelModalOpen()) {
+        <app-dialog [title]="isCancelApprover() ? 'Cancel Case' : 'Request Case Cancellation'" (close)="cancelModalOpen.set(false)">
+          <div class="space-y-4">
+            <label class="grid gap-1.5 text-sm font-medium text-slate-700">
+              Reason *
+              <textarea
+                rows="3"
+                [ngModel]="cancelReasonDraft()"
+                (ngModelChange)="cancelReasonDraft.set($event); cancelError.set('')"
+                placeholder="Enter reason for cancellation..."
+                [class]="inputCls + ' min-h-24 py-2.5'"
+              ></textarea>
+            </label>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-medium text-slate-700">Attachments (optional · max 10)</span>
+                <label
+                  [class]="
+                    btnCls + ' min-h-9 px-3 text-xs cursor-pointer ' +
+                    (cancelDocsDraft().length >= 10 ? 'pointer-events-none opacity-50' : '')
+                  "
+                >
+                  <app-icon name="upload" className="h-3.5 w-3.5" />
+                  Upload
+                  <input
+                    type="file"
+                    multiple
+                    class="sr-only"
+                    [disabled]="cancelDocsDraft().length >= 10"
+                    (change)="onCancelFilesSelected($event)"
+                  />
+                </label>
+              </div>
+
+              @if (cancelDocsDraft().length) {
+                <ul class="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2">
+                  @for (doc of cancelDocsDraft(); track doc.id) {
+                    <li class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                      <span class="min-w-0 flex-1 truncate font-medium text-slate-800">{{ doc.name }}</span>
+                      <div class="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="Preview file"
+                          title="Preview"
+                          (click)="cancelPreviewDoc.set(doc)"
+                          class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-[#6B1D2F] hover:bg-[#faf0f3] cursor-pointer"
+                        >
+                          <app-icon name="eye" className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Remove file"
+                          title="Remove"
+                          (click)="removeCancelDoc(doc.id)"
+                          class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                        >
+                          <app-icon name="close" className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+
+            @if (cancelError()) {
+              <p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800">{{ cancelError() }}</p>
+            }
+
+            <div class="flex justify-end border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                [disabled]="!cancelReasonDraft().trim()"
+                (click)="submitCancelAction()"
+                class="inline-flex h-11 min-w-36 items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#8f1d2c] to-[#6B1D2F] px-6 text-sm font-semibold text-white shadow-[0_6px_16px_-6px_rgba(107,29,47,0.55)] transition hover:from-[#7a1725] hover:to-[#561626] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none cursor-pointer"
+              >
+                <app-icon name="check" className="h-4 w-4" />
+                Confirm
+              </button>
+            </div>
+          </div>
+        </app-dialog>
+      }
+
+      @if (cancelPreviewDoc(); as pdoc) {
+        <app-dialog [title]="pdoc.name" [wide]="true" (close)="cancelPreviewDoc.set(null)">
+          @if (pdoc.mime.startsWith('image/')) {
+            <img [src]="pdoc.data" [alt]="pdoc.name" class="max-h-[65vh] w-full rounded-xl object-contain" />
+          } @else if (pdoc.mime === 'application/pdf') {
+            <object [attr.data]="pdoc.data | safeUrl" type="application/pdf" class="h-[65vh] w-full rounded-xl">
+              <a [href]="pdoc.data" [download]="pdoc.name" [class]="btnCls">Download PDF</a>
+            </object>
+          } @else {
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center">
+              <app-icon name="log" className="mx-auto h-10 w-10 text-slate-400" />
+              <p class="mt-2 text-sm font-medium text-slate-700">{{ pdoc.name }}</p>
+              <p class="mt-1 text-xs text-slate-500">Preview not available for this file type.</p>
+            </div>
+          }
+          <a [href]="pdoc.data" [download]="pdoc.name" [class]="btnCls + ' mt-4'">
+            <app-icon name="download" className="h-4 w-4" />
+            Download
+          </a>
+        </app-dialog>
+      }
 
       @if (criticalAlertText() || patient().complication) {
         <section
@@ -529,10 +740,34 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
 
       <!-- Tab 2: Prescribe Reports & Documents -->
       @if (tab() === 2 && patient().pathway !== 'Emergency') {
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" aria-label="Reports and medicines sections" [class]="toggleGroupCls">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="reportsMedTab() === 'reports'"
+              (click)="reportsMedTab.set('reports')"
+              [class]="reportsMedTab() === 'reports' ? toggleActiveCls : toggleIdleCls"
+            >
+              Reports
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="reportsMedTab() === 'medicines'"
+              (click)="reportsMedTab.set('medicines')"
+              [class]="reportsMedTab() === 'medicines' ? toggleActiveCls : toggleIdleCls"
+            >
+              Medicines
+            </button>
+          </div>
+        </div>
+
+        @if (reportsMedTab() === 'reports') {
         <section [class]="cardCls">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 class="text-lg font-semibold">Reports and medicines</h3>
+              <h3 class="text-lg font-semibold">Reports</h3>
               <p class="mt-1 text-sm text-slate-600">
                 {{
                   prescribed().length
@@ -542,7 +777,14 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               </p>
             </div>
             @if (canPrescribe()) {
-              <button type="button" [class]="btnCls" (click)="selectAllMandatory()">Select All</button>
+              <button
+                type="button"
+                [title]="allMandatorySelected() ? 'Deselect the 4 mandatory reports' : 'Select the 4 mandatory reports'"
+                [class]="btnCls + (allMandatorySelected() ? ' border-[#6B1D2F]! bg-[#faf0f3]! text-[#6B1D2F]!' : '')"
+                (click)="toggleMandatoryReports()"
+              >
+                {{ allMandatorySelected() ? 'Deselect 4' : 'Select 4' }}
+              </button>
             }
             @if (isDoctor() && uploadedTests().length > 0) {
               <button type="button" [class]="btnCls" (click)="galleryIndex.set(0); imageError.set(false); viewAllReports.set(true)">
@@ -727,7 +969,9 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
             <p class="mt-3 text-sm text-slate-600">PDF or image, up to 2 MB per file. Files stay in this browser; browser storage limits apply.</p>
           }
         </section>
+        }
 
+        @if (reportsMedTab() === 'medicines') {
         <section [class]="cardCls" aria-labelledby="prescribed-medications-heading">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -799,9 +1043,11 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                           <input
                             type="text"
                             list="common-dialysis-meds"
+                            [attr.data-med-cell]="i + '-0'"
                             [attr.aria-label]="'Medicine ' + (i + 1)"
                             [ngModel]="med.name"
                             (ngModelChange)="updateMedicationRow(i, 'name', $event)"
+                            (keydown.enter)="onMedEnter($event, i, 0)"
                             placeholder="Medicine name"
                             class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
                           />
@@ -813,9 +1059,11 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                         @if (isDoctor()) {
                           <input
                             type="text"
+                            [attr.data-med-cell]="i + '-1'"
                             [attr.aria-label]="'Dosage ' + (i + 1)"
                             [ngModel]="med.dosage || ''"
                             (ngModelChange)="updateMedicationRow(i, 'dosage', $event)"
+                            (keydown.enter)="onMedEnter($event, i, 1)"
                             placeholder="e.g. 500 mg"
                             class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
                           />
@@ -823,7 +1071,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                           <span class="px-1 text-slate-700">{{ med.dosage || '-' }}</span>
                         }
                       </td>
-                      @for (slot of freqSlots; track slot.key) {
+                      @for (slot of freqSlots; track slot.key; let sIdx = $index) {
                         <td class="border-r border-[#efe8ec] bg-[#fcf9fa] p-1.5 text-center">
                           @if (isDoctor()) {
                             <input
@@ -831,9 +1079,12 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                               min="0"
                               max="10"
                               step="0.5"
+                              [attr.data-med-cell]="i + '-' + (2 + sIdx)"
                               [attr.aria-label]="slot.label + ' dose ' + (i + 1)"
                               [ngModel]="med[slot.key] ?? 0"
                               (ngModelChange)="updateMedicationNumber(i, slot.key, $event)"
+                              (keydown.enter)="onMedEnter($event, i, 2 + sIdx)"
+                              (focus)="$any($event.target).select()"
                               class="h-10 w-full rounded-xl border border-slate-200 bg-white px-1 text-center text-sm font-semibold text-slate-900 tabular-nums outline-none transition focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
                             />
                           } @else {
@@ -848,9 +1099,12 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                             min="0"
                             max="365"
                             step="1"
+                            [attr.data-med-cell]="i + '-6'"
                             [attr.aria-label]="'Days ' + (i + 1)"
                             [ngModel]="med.days ?? 0"
                             (ngModelChange)="updateMedicationNumber(i, 'days', $event)"
+                            (keydown.enter)="onMedEnter($event, i, 6)"
+                            (focus)="$any($event.target).select()"
                             class="h-10 w-full rounded-xl border border-slate-200 bg-white px-1 text-center text-sm font-semibold text-slate-900 tabular-nums outline-none transition focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
                           />
                         } @else {
@@ -986,6 +1240,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               </div>
             </div>
           </app-dialog>
+        }
         }
       }
 
@@ -1370,6 +1625,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
   `,
 })
 export class ClinicalPatientDetailComponent implements OnInit {
+  private readonly state = inject(DialysisStateService);
   readonly patient = input.required<ClinicalRecord>();
   readonly role = input.required<'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Quality'>();
   readonly machines = input.required<Machine[]>();
@@ -1382,7 +1638,92 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly initialTab = input<number>(0);
 
   readonly tab = signal(0);
+  readonly reportsMedTab = signal<'reports' | 'medicines'>('reports');
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly qrOpen = signal(false);
+  readonly cancelModalOpen = signal(false);
+  readonly cancelReasonDraft = signal('');
+  readonly cancelDocsDraft = signal<MachineLockDocument[]>([]);
+  readonly cancelError = signal('');
+  readonly cancelPreviewDoc = signal<MachineLockDocument | null>(null);
+
+  isCancelApprover(): boolean {
+    return this.role() === 'Doctor' || this.role() === 'Admin';
+  }
+
+  canShowCancelButton(): boolean {
+    const r = this.role();
+    if (!['OPD', 'Nurse', 'Technician', 'Doctor', 'Admin'].includes(r)) return false;
+    if (this.patient().status === 'Cancelled') return false;
+    if (!this.isCancelApprover() && this.patient().cancelRequest?.status === 'pending') return false;
+    return true;
+  }
+
+  openCancelModal(): void {
+    this.cancelReasonDraft.set('');
+    this.cancelDocsDraft.set([]);
+    this.cancelError.set('');
+    this.cancelModalOpen.set(true);
+  }
+
+  onCancelFilesSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files || []);
+    input.value = '';
+    if (!files.length) return;
+    const remaining = 10 - this.cancelDocsDraft().length;
+    if (remaining <= 0) {
+      this.cancelError.set('Maximum 10 files allowed.');
+      return;
+    }
+    const toRead = files.slice(0, remaining);
+    if (files.length > remaining) {
+      this.cancelError.set(`Only ${remaining} more file(s) could be added (max 10).`);
+    } else {
+      this.cancelError.set('');
+    }
+    for (const file of toRead) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const doc: MachineLockDocument = {
+          id: crypto.randomUUID(),
+          name: file.name,
+          mime: file.type || 'application/octet-stream',
+          size: file.size,
+          data: String(reader.result),
+          uploadedAt: new Date().toISOString(),
+        };
+        this.cancelDocsDraft.update(curr => (curr.length >= 10 ? curr : [...curr, doc]));
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  removeCancelDoc(id: string): void {
+    this.cancelDocsDraft.update(curr => curr.filter(d => d.id !== id));
+    this.cancelError.set('');
+  }
+
+  submitCancelAction(): void {
+    const reason = this.cancelReasonDraft().trim();
+    if (!reason) {
+      this.cancelError.set('Reason is required.');
+      return;
+    }
+    const docs = this.cancelDocsDraft();
+    if (this.isCancelApprover()) {
+      this.state.cancelCaseDirectly(this.patient().id, reason, docs);
+    } else {
+      this.state.requestCancelCase(this.patient().id, reason, docs);
+    }
+    this.cancelModalOpen.set(false);
+  }
+
+  decideCancelRequest(approved: boolean): void {
+    this.state.reviewCancelRequest(this.patient().id, approved);
+  }
   readonly requestedFormJump = signal<{ section: WorkspaceSectionId; nonce: number } | null>(null);
   private jumpCounter = 0;
 
@@ -1871,8 +2212,18 @@ export class ClinicalPatientDetailComponent implements OnInit {
     );
   }
 
-  selectAllMandatory(): void {
-    this.tests.update(curr => [...new Set([...curr, ...MANDATORY_TESTS])]);
+  allMandatorySelected(): boolean {
+    const selected = this.tests();
+    return MANDATORY_TESTS.every(t => selected.includes(t));
+  }
+
+  toggleMandatoryReports(): void {
+    if (this.allMandatorySelected()) {
+      const mandatorySet = new Set<string>(MANDATORY_TESTS);
+      this.tests.update(curr => curr.filter(t => !mandatorySet.has(t)));
+    } else {
+      this.tests.update(curr => [...new Set([...curr, ...MANDATORY_TESTS])]);
+    }
   }
 
   toggleTest(test: string, checked: boolean): void {
@@ -1907,6 +2258,29 @@ export class ClinicalPatientDetailComponent implements OnInit {
 
   todayLabel(): string {
     return formatDateDDMMYYYY(new Date());
+  }
+
+  onMedEnter(event: Event, rowIndex: number, colIndex: number): void {
+    event.preventDefault();
+    if (!this.isDoctor()) return;
+    const focusCell = (r: number, c: number) => {
+      const el = document.querySelector<HTMLInputElement>(`[data-med-cell="${r}-${c}"]`);
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    };
+    if (colIndex < 6) {
+      focusCell(rowIndex, colIndex + 1);
+      return;
+    }
+    const nextRow = rowIndex + 1;
+    if (nextRow < this.draftMedications().length) {
+      focusCell(nextRow, 0);
+      return;
+    }
+    this.addMedicationRow();
+    queueMicrotask(() => focusCell(nextRow, 0));
   }
 
   addMedicationRow(): void {

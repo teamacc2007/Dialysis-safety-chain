@@ -34,6 +34,7 @@ import { ClinicalStatusComponent } from '../shared/badge.component';
 import { CaseSheetA1A2FieldsComponent, createDefaultNurseForm } from '../shared/case-sheet-a1a2-fields.component';
 import { CleanSchedulingCalendarComponent } from '../shared/clean-scheduling-calendar.component';
 import { IconComponent } from '../shared/icon.component';
+import { DateRangeFilterComponent, matchesPatientDateRange } from '../shared/date-range-filter.component';
 import { SearchExpandComponent } from '../shared/search-expand.component';
 import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
 
@@ -607,23 +608,6 @@ export class ClinicalIntakeComponent {
                 </span>
               </td>
               <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
-              <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
-              @if (showFormStatus()) {
-                <td class="px-2 py-3">
-                  <span
-                    [class]="
-                      'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ' +
-                      (p.nurseForm?.status === 'submitted'
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : p.nurseForm?.lastSavedAt
-                          ? 'bg-amber-50 text-amber-900'
-                          : 'bg-slate-100 text-slate-700')
-                    "
-                  >
-                    {{ p.nurseForm?.status === 'submitted' ? 'Submitted' : p.nurseForm?.lastSavedAt ? 'Saved' : 'Not Started' }}
-                  </span>
-                </td>
-              }
               <td class="max-w-56 px-2 py-3 text-slate-700">{{ formatClinical(p.complication || seedComplication(p)) }}</td>
               <td class="max-w-64 whitespace-pre-wrap px-2 py-3 text-slate-700">{{ formatClinical(criticalAlert(p)) }}</td>
             </tr>
@@ -923,7 +907,7 @@ export class ClinicalWorklistComponent {
 @Component({
   selector: 'app-nurse-all-patients',
   standalone: true,
-  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, DateRangeFilterComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -964,6 +948,7 @@ export class ClinicalWorklistComponent {
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
             <h2 class="font-semibold">Complete patient &amp; dialysis register</h2>
             <div class="flex flex-wrap items-center gap-2">
+              <app-date-range-filter [(from)]="fromDate" [(to)]="toDate" />
               <app-search-expand
                 ariaLabel="Search all patients"
                 placeholder="Search patient name or ID..."
@@ -1003,6 +988,8 @@ export class ClinicalWorklistComponent {
 export class NurseAllPatientsComponent {
   readonly state = inject(DialysisStateService);
   readonly query = signal('');
+  readonly fromDate = signal('');
+  readonly toDate = signal('');
   readonly statusFilter = signal('All');
   readonly selectedId = signal('');
 
@@ -1047,7 +1034,7 @@ export class NurseAllPatientsComponent {
 @Component({
   selector: 'app-nurse-patient-queue',
   standalone: true,
-  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, DateRangeFilterComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -1093,6 +1080,7 @@ export class NurseAllPatientsComponent {
               </span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <app-date-range-filter [(from)]="fromDate" [(to)]="toDate" />
               <app-search-expand
                 ariaLabel="Search nurse patient queue"
                 placeholder="Search patient name or ID..."
@@ -1121,6 +1109,8 @@ export class NurseAllPatientsComponent {
 export class NursePatientQueueComponent {
   readonly state = inject(DialysisStateService);
   readonly query = signal('');
+  readonly fromDate = signal('');
+  readonly toDate = signal('');
   readonly statusFilter = signal('All');
   readonly selectedId = signal('');
 

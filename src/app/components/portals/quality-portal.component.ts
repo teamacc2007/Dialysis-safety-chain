@@ -21,6 +21,7 @@ import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent } from '../shared/badge.component';
 import { BayFilterDropdownComponent } from '../shared/bay-filter-dropdown.component';
 import { IconComponent } from '../shared/icon.component';
+import { DateRangeFilterComponent, matchesPatientDateRange } from '../shared/date-range-filter.component';
 import { SearchExpandComponent } from '../shared/search-expand.component';
 import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
 import { OpdActionTableComponent } from './clinical-worklist.component';
@@ -723,7 +724,7 @@ export class QualityAnalyticsComponent {
 @Component({
   selector: 'app-quality-patient-profiles',
   standalone: true,
-  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, DateRangeFilterComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -770,6 +771,7 @@ export class QualityAnalyticsComponent {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+              <app-date-range-filter [(from)]="fromDate" [(to)]="toDate" />
               <app-search-expand
                 ariaLabel="Search active patients"
                 placeholder="Search name, UHID or IPID..."
@@ -819,6 +821,8 @@ export class QualityAnalyticsComponent {
 export class QualityPatientProfilesComponent {
   readonly state = inject(DialysisStateService);
   readonly query = signal('');
+  readonly fromDate = signal('');
+  readonly toDate = signal('');
   readonly statusFilter = signal('All');
   readonly poolFilter = signal('All');
   readonly selectedId = signal('');

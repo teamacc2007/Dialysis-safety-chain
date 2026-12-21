@@ -103,6 +103,7 @@ export interface AttentionRow {
 }
 
 export interface PortalUser {
+  employeeId?: string;
   mobile?: string;
   id: string;
   name: string;
@@ -424,6 +425,17 @@ export interface FormEditRequest {
   reviewedAt?: string;
 }
 
+export interface CaseCancelRequest {
+  status: 'pending' | 'approved' | 'rejected';
+  reason: string;
+  documents: MachineLockDocument[];
+  requestedBy: string;
+  requestedRole: Role;
+  requestedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+}
+
 export type DoctorShiftCode = 'M' | 'A' | 'E';
 
 export interface DoctorComplicationRecordRow {
@@ -667,7 +679,7 @@ export interface ClinicalRecord {
   resuscitationBay?: string;
   uhid?: string;
   fluidGoal?: string;
-  status: 'New Consultation' | 'Awaiting Reports' | 'Reports Uploaded' | 'Pending Schedule' | 'Scheduled' | 'In Session' | 'Completed';
+  status: 'New Consultation' | 'Awaiting Reports' | 'Reports Uploaded' | 'Pending Schedule' | 'Scheduled' | 'In Session' | 'Completed' | 'Cancelled';
   prescribed: string[];
   uploads: Record<string, ClinicalUpload>;
   other: string;
@@ -698,6 +710,10 @@ export interface ClinicalRecord {
   nurseForm?: NurseFormData;
   doctorForm?: DoctorFormData;
   technicianForm?: TechnicianFormData;
+  cancelRequest?: CaseCancelRequest;
+  cancelReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
 }
 
 export interface IntakeSlot {

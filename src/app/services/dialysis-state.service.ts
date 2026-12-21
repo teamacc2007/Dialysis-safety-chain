@@ -4,6 +4,8 @@ import {
   Booking,
   CLINICAL_POOLS,
   CLINICAL_SEEDS,
+  CaseCancelRequest,
+  MachineLockDocument,
   CleaningQueryAction,
   CleaningQueryPhoto,
   ClinicalRecord,
@@ -327,6 +329,18 @@ export class DialysisStateService {
         };
       })
       .sort((a, b) => b.time.localeCompare(a.time));
+  });
+
+  readonly cancelRequestNotices = computed<{ patientId: string; text: string; time: string }[]>(() => {
+    const role = this.role();
+    if (role !== 'Doctor' && role !== 'Admin') return [];
+    return this.clinicalRecords()
+      .filter(p => p.cancelRequest?.status === 'pending')
+      .map(p => ({
+        patientId: p.id,
+        text: `Cancel request · ${p.name} (${p.uhid || p.id}) · ${p.cancelRequest!.requestedRole}: ${p.cancelRequest!.reason}`,
+        time: p.cancelRequest!.requestedAt,
+      }));
   });
 
   readonly editRequestNotices = computed<string[]>(() => {
@@ -1561,6 +1575,128 @@ export class DialysisStateService {
     } else {
       this.modal.set('Machine history');
     }
+  }
+
+  private freePatientBookings(patient: ClinicalRecord): void {
+    const nameLower = patient.name.trim().toLowerCase();
+    const sessId = patient.sessionId || '';
+    this.bookings.update(list =>
+      list.filter(b => {
+        if (sessId && b.id === sessId) return false;
+        if (b.patient && b.patient.trim().toLowerCase() === nameLower && b.status !== 'Completed') return false;
+        return true;
+      })
+    );
+  }
+
+  requestCancelCase(patientId: string, reason: string, documents: MachineLockDocument[]): void {
+    const r = this.role();
+    if (!r) return;
+    const cleanReason = reason.trim();
+    if (!cleanReason) return;
+    const actor = this.activeActorName();
+    const req: CaseCancelRequest = {
+      status: 'pending',
+      reason: cleanReason,
+      documents: documents.slice(0, 10),
+      requestedBy: actor,
+      requestedRole: r,
+      requestedAt: new Date().toISOString(),
+    };
+    const patient = this.clinicalRecords().find(p => p.id === patientId);
+    if (!patient) return;
+    this.updateClinical({ ...patient, cancelRequest: req });
+    this.addLog('Case cancellation requested', `${patient.name} (${patient.uhid || patient.id}) · ${r}: ${cleanReason}`);
+    this.showToast('Cancel request sent to Doctor and Admin.');
+  }
+
+  cancelCaseDirectly(patientId: string, reason: string, documents: MachineLockDocument[]): void {
+    const r = this.role();
+    if (r !== 'Doctor' && r !== 'Admin') return;
+    const cleanReason = reason.trim();
+    if (!cleanReason) return;
+    const patient = this.clinicalRecords().find(p => p.id === patientId);
+    if (!patient) return;
+    const actor = this.activeActorName();
+    const now = new Date().toISOString();
+    this.freePatientBookings(patient);
+    this.updateClinical({
+      ...patient,
+      status: 'Cancelled',
+      schedule: '',
+      sessionId: '',
+      assignedMachineId: undefined,
+      assignedShift: undefined,
+      scheduledAt: undefined,
+      cancelReason: cleanReason,
+      cancelledAt: now,
+      cancelledBy: `${actor} (${r})`,
+      cancelRequest: {
+        status: 'approved',
+        reason: cleanReason,
+        documents: documents.slice(0, 10),
+        requestedBy: actor,
+        requestedRole: r,
+        requestedAt: now,
+        reviewedBy: `${actor} (${r})`,
+        reviewedAt: now,
+      },
+    });
+    this.addLog('Case cancelled', `${patient.name} (${patient.uhid || patient.id}) · ${cleanReason}`);
+    this.showToast('Case cancelled and scheduled slot freed.');
+  }
+
+  reviewCancelRequest(patientId: string, approved: boolean): void {
+    const r = this.role();
+    if (r !== 'Doctor' && r !== 'Admin') return;
+    const patient = this.clinicalRecords().find(p => p.id === patientId);
+    if (!patient || !patient.cancelRequest) return;
+    const actor = this.activeActorName();
+    const now = new Date().toISOString();
+    if (approved) {
+      this.freePatientBookings(patient);
+      this.updateClinical({
+        ...patient,
+        status: 'Cancelled',
+        schedule: '',
+        sessionId: '',
+        assignedMachineId: undefined,
+        assignedShift: undefined,
+        scheduledAt: undefined,
+        cancelReason: patient.cancelRequest.reason,
+        cancelledAt: now,
+        cancelledBy: `${actor} (${r})`,
+        cancelRequest: {
+          ...patient.cancelRequest,
+          status: 'approved',
+          reviewedBy: `${actor} (${r})`,
+          reviewedAt: now,
+        },
+      });
+      this.addLog('Cancel request approved', `${patient.name} (${patient.uhid || patient.id}) · Slot freed`);
+      this.showToast('Case cancelled and scheduled slot freed.');
+    } else {
+      this.updateClinical({
+        ...patient,
+        cancelRequest: {
+          ...patient.cancelRequest,
+          status: 'rejected',
+          reviewedBy: `${actor} (${r})`,
+          reviewedAt: now,
+        },
+      });
+      this.addLog('Cancel request rejected', `${patient.name} (${patient.uhid || patient.id})`);
+      this.showToast('Cancel request rejected.');
+    }
+  }
+
+  private activeActorName(): string {
+    const r = this.role();
+    if (!r) return 'Staff';
+    const map = this.queryIdentity();
+    const id = (r !== 'Patient' && r !== 'Quality' ? map[r] : '') || '';
+    const person = QUERY_DIRECTORY.find(u => u.id === id);
+    return person ? person.name : r;
   }
 
   openClinicalPatientByKey(key: string): void {
