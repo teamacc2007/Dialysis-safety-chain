@@ -74,7 +74,7 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
   template: `
     <div class="space-y-4">
       @if (!selectedDate()) {
-        <!-- LEVEL 1 SWITCHER: BOOKINGS CALENDAR vs MONTHLY ATTENDANCE SHEET -->
+        <!-- LEVEL 1 SWITCHER: BOOKINGS CALENDAR / TABLE (DOCTOR) / MONTHLY ATTENDANCE SHEET -->
         @if (allowAttendanceSheet()) {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div [class]="toggleGroupCls">
@@ -83,8 +83,17 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                 (click)="dashboardMode.set('calendar')"
                 [class]="dashboardMode() === 'calendar' ? toggleActiveCls : toggleIdleCls"
               >
-                Bookings Calendar
+                {{ state.role() === 'Doctor' ? 'Calendar' : 'Bookings Calendar' }}
               </button>
+              @if (state.role() === 'Doctor') {
+                <button
+                  type="button"
+                  (click)="dashboardMode.set('table')"
+                  [class]="dashboardMode() === 'table' ? toggleActiveCls : toggleIdleCls"
+                >
+                  Table
+                </button>
+              }
               <button
                 type="button"
                 (click)="dashboardMode.set('attendance')"
@@ -96,7 +105,168 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
           </div>
         }
 
-        @if (allowAttendanceSheet() && dashboardMode() === 'attendance') {
+        @if (state.role() === 'Doctor' && dashboardMode() === 'table') {
+          <!-- DOCTOR PRESENT-DAY MACHINE AVAILABILITY TABLE -->
+          <section [class]="panelCls + ' overflow-hidden'">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 md:p-5">
+              <div>
+                <h2 class="text-lg font-semibold text-slate-900">Machine Availability</h2>
+                <p class="mt-0.5 text-xs text-slate-600">
+                  Today · {{ todayFormatted }}
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-800">
+                  <span class="font-bold">F</span> Free
+                </span>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#e3c3ce] bg-[#f7edf0] px-2.5 py-1 text-[#6B1D2F]">
+                  <span class="font-bold">B</span> Booked
+                </span>
+                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                  {{ todayTableRows().length }} {{ todayTableRows().length === 1 ? 'machine' : 'machines' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4 border-b border-slate-100 bg-[#fcfafb] px-4 py-3 md:px-5">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Bay</span>
+                <app-bay-filter-dropdown [value]="bay()" (valueChange)="bay.set($event)" />
+              </div>
+              <label class="flex items-center gap-2">
+                <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pool</span>
+                <select
+                  aria-label="Filter table by pool"
+                  [class]="inputCls + ' h-10! min-w-36 w-auto! max-w-full py-0! text-sm'"
+                  [ngModel]="pool()"
+                  (ngModelChange)="pool.set($event)"
+                >
+                  <option value="All categories">All pools</option>
+                  @for (name of groupNames; track name) {
+                    <option [value]="name">{{ name }}</option>
+                  }
+                </select>
+              </label>
+              <label class="flex items-center gap-2">
+                <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Availability</span>
+                <select
+                  aria-label="Filter table by availability"
+                  [class]="inputCls + ' h-10! min-w-36 w-auto! max-w-full py-0! text-sm'"
+                  [ngModel]="availabilityFilter()"
+                  (ngModelChange)="availabilityFilter.set($event)"
+                >
+                  <option value="All">All</option>
+                  <option value="Any Free">Any Free</option>
+                  <option value="All Free">All Free</option>
+                  <option value="M Free">Morning (M) Free</option>
+                  <option value="A Free">Afternoon (A) Free</option>
+                  <option value="E Free">Evening (E) Free</option>
+                  <option value="Fully Booked">Fully Booked</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[680px] table-fixed border-collapse text-sm">
+                <colgroup>
+                  <col class="w-16" />
+                  <col class="w-[24%]" />
+                  <col class="w-[18%]" />
+                  <col class="w-[22%]" />
+                  <col class="w-[10%]" />
+                  <col class="w-[10%]" />
+                  <col class="w-[10%]" />
+                </colgroup>
+                <thead>
+                  <tr class="bg-[#faf6f8] text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <th rowspan="2" class="border-b border-r border-[#e9dfe4] px-3 py-2.5 text-center">S.No</th>
+                    <th rowspan="2" class="border-b border-r border-[#e9dfe4] px-4 py-2.5 text-center">Machine ID</th>
+                    <th rowspan="2" class="border-b border-r border-[#e9dfe4] px-3 py-2.5 text-center">Bay</th>
+                    <th rowspan="2" class="border-b border-r border-[#e9dfe4] px-4 py-2.5 text-center">Pool</th>
+                    <th colspan="3" class="border-b border-[#e9dfe4] bg-[#f4eaee] px-2 py-2 text-center text-[#6B1D2F]">Availability</th>
+                  </tr>
+                  <tr class="bg-[#f9f1f4] text-[11px] font-bold uppercase text-[#6B1D2F]">
+                    <th class="border-b border-r border-[#e9dfe4] px-2 py-1.5 text-center" title="Morning">M</th>
+                    <th class="border-b border-r border-[#e9dfe4] px-2 py-1.5 text-center" title="Afternoon">A</th>
+                    <th class="border-b border-[#e9dfe4] px-2 py-1.5 text-center" title="Evening">E</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#efe8ec]">
+                  @for (row of todayTableRows(); track row.machine.id; let i = $index) {
+                    <tr class="transition-colors hover:bg-[#fdfbfc]">
+                      <td class="border-r border-[#efe8ec] px-3 py-3 text-center font-mono text-xs font-semibold text-slate-500">
+                        {{ i + 1 }}
+                      </td>
+                      <td class="border-r border-[#efe8ec] px-4 py-3 text-center">
+                        <button
+                          type="button"
+                          (click)="openTodayMachine(row.machine.id)"
+                          class="font-mono text-sm font-semibold text-[#6B1D2F] underline underline-offset-4 transition hover:text-[#411522] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer"
+                        >
+                          HD-{{ pad(row.machine.id) }}-6TRV
+                        </button>
+                      </td>
+                      <td class="border-r border-[#efe8ec] px-3 py-3 text-center font-medium text-slate-700">
+                        Bay {{ row.machine.bay }}
+                      </td>
+                      <td class="border-r border-[#efe8ec] px-4 py-3 text-center">
+                        <span class="inline-flex rounded-md bg-[#f7edf0] px-2.5 py-1 text-xs font-semibold text-[#6B1D2F]">
+                          {{ poolDisplayName(row.machine.pool) }}
+                        </span>
+                      </td>
+                      <td class="border-r border-[#efe8ec] px-2 py-2.5 text-center">
+                        <span
+                          [title]="row.mBooked ? 'Morning: Booked' : 'Morning: Free'"
+                          [class]="
+                            'inline-flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-bold ' +
+                            (row.mBooked
+                              ? 'border-[#e3c3ce] bg-[#f7edf0] text-[#6B1D2F]'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-800')
+                          "
+                        >
+                          {{ row.mBooked ? 'B' : 'F' }}
+                        </span>
+                      </td>
+                      <td class="border-r border-[#efe8ec] px-2 py-2.5 text-center">
+                        <span
+                          [title]="row.aBooked ? 'Afternoon: Booked' : 'Afternoon: Free'"
+                          [class]="
+                            'inline-flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-bold ' +
+                            (row.aBooked
+                              ? 'border-[#e3c3ce] bg-[#f7edf0] text-[#6B1D2F]'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-800')
+                          "
+                        >
+                          {{ row.aBooked ? 'B' : 'F' }}
+                        </span>
+                      </td>
+                      <td class="px-2 py-2.5 text-center">
+                        <span
+                          [title]="row.eBooked ? 'Evening: Booked' : 'Evening: Free'"
+                          [class]="
+                            'inline-flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-bold ' +
+                            (row.eBooked
+                              ? 'border-[#e3c3ce] bg-[#f7edf0] text-[#6B1D2F]'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-800')
+                          "
+                        >
+                          {{ row.eBooked ? 'B' : 'F' }}
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                  @if (!todayTableRows().length) {
+                    <tr>
+                      <td colspan="7" class="px-4 py-10 text-center text-sm text-slate-500">
+                        No machines match the selected bay, pool, and availability filters.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        } @else if (allowAttendanceSheet() && dashboardMode() === 'attendance') {
           <!-- MONTHLY DIALYSIS PATIENT MACHINE ATTENDANCE CALENDAR SHEET -->
           <section [class]="panelCls + ' space-y-5 p-4 md:p-5'">
             <div class="flex flex-wrap items-end justify-between gap-3">
@@ -579,14 +749,53 @@ export class ScheduleDashboardComponent {
   ];
 
   readonly todayKey = localDateKey(new Date());
+  readonly todayFormatted = formatDateDDMMYYYY(new Date());
   readonly month = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  readonly dashboardMode = signal<'calendar' | 'attendance'>('calendar');
+  readonly dashboardMode = signal<'calendar' | 'table' | 'attendance'>('calendar');
   readonly allowAttendanceSheet = computed(() => this.state.role() !== 'OPD');
   readonly attendanceMachineId = signal(4);
   readonly pool = signal('All categories');
   readonly bay = signal<string>('All Bays');
+  readonly availabilityFilter = signal<'All' | 'Any Free' | 'All Free' | 'M Free' | 'A Free' | 'E Free' | 'Fully Booked'>('All');
   readonly selectedDate = signal('');
   readonly selectedMachineId = signal<number | null>(null);
+
+  readonly todayTableRows = computed(() => {
+    const todayBookings = this.sessions().filter(b => b.date === this.todayKey);
+    const filter = this.availabilityFilter();
+    return this.scopedMachines()
+      .map(machine => {
+        const mb = todayBookings.filter(b => b.machine === machine.id);
+        const mBooked = this.hasShiftBooking(mb, 'MR');
+        const aBooked = this.hasShiftBooking(mb, 'AF');
+        const eBooked = this.hasShiftBooking(mb, 'EV');
+        return { machine, mBooked, aBooked, eBooked };
+      })
+      .filter(row => {
+        const freeCount = (row.mBooked ? 0 : 1) + (row.aBooked ? 0 : 1) + (row.eBooked ? 0 : 1);
+        switch (filter) {
+          case 'Any Free':
+            return freeCount > 0;
+          case 'All Free':
+            return freeCount === 3;
+          case 'M Free':
+            return !row.mBooked;
+          case 'A Free':
+            return !row.aBooked;
+          case 'E Free':
+            return !row.eBooked;
+          case 'Fully Booked':
+            return freeCount === 0;
+          default:
+            return true;
+        }
+      });
+  });
+
+  openTodayMachine(id: number): void {
+    this.selectedDate.set(this.todayKey);
+    this.selectedMachineId.set(id);
+  }
 
   /** Machines belonging to this portal scope (only HD-04 for Technician, full fleet otherwise). */
   readonly baseMachines = computed<Machine[]>(() => {

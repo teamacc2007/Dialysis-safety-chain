@@ -622,9 +622,11 @@ export class DialysisStateService {
   }
 
   login(r: Role): void {
+    const initialView = NAVIGATION[r][0][0];
     this.role.set(r);
+    this.view.set(initialView);
     saveLocal('tsr-active-session-role-v1', r);
-    this.view.set(NAVIGATION[r][0][0]);
+    saveLocal('tsr-active-session-view-v1', initialView);
     this.pool.set('All');
     this.search.set('');
     this.modal.set('');
@@ -636,6 +638,7 @@ export class DialysisStateService {
   logout(): void {
     this.role.set(null);
     saveLocal('tsr-active-session-role-v1', null);
+    saveLocal('tsr-active-session-view-v1', null);
     this.modal.set('');
     this.drawer.set(false);
     this.notificationsOpen.set(false);
@@ -648,22 +651,29 @@ export class DialysisStateService {
 
   private restoreDeepLinkIfLoggedIn(): void {
     if (typeof window === 'undefined') return;
+    const sessionRole = loadLocal<Role | null>('tsr-active-session-role-v1', null);
+    if (!sessionRole || !NAVIGATION[sessionRole]) return;
+
     const params = new URLSearchParams(window.location.search);
     const patientKey = params.get('patient') || params.get('uhid') || '';
     const tabParam = params.get('tab') || '';
     const viewParam = params.get('view') || '';
-    if (!patientKey || tabParam !== 'vitals') return;
-
-    const sessionRole = loadLocal<Role | null>('tsr-active-session-role-v1', null);
-    if (!sessionRole || !NAVIGATION[sessionRole]) return;
+    const savedView = loadLocal<string>('tsr-active-session-view-v1', '');
 
     this.role.set(sessionRole);
-    const targetView = NAVIGATION[sessionRole].some(([label]) => label === viewParam)
+    const allowedViews = NAVIGATION[sessionRole].map(([label]) => label);
+    const preferredView = viewParam && allowedViews.includes(viewParam)
       ? viewParam
-      : NAVIGATION[sessionRole][0][0];
-    this.view.set(targetView);
-    this.profileInitialTab.set(1);
-    this.openClinicalPatientByKey(patientKey);
+      : savedView && allowedViews.includes(savedView)
+        ? savedView
+        : allowedViews[0];
+    this.view.set(preferredView);
+    saveLocal('tsr-active-session-view-v1', preferredView);
+
+    if (patientKey && tabParam === 'vitals') {
+      this.profileInitialTab.set(1);
+      this.openClinicalPatientByKey(patientKey);
+    }
   }
 
   syncClinicalFromStorage(): void {
@@ -682,6 +692,9 @@ export class DialysisStateService {
 
   go(v: string): void {
     this.view.set(v);
+    if (this.role()) {
+      saveLocal('tsr-active-session-view-v1', v);
+    }
     this.search.set('');
     this.drawer.set(false);
     this.notificationsOpen.set(false);
