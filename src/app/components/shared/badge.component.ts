@@ -39,13 +39,18 @@ export class BadgeComponent {
 })
 export class ClinicalStatusComponent {
   readonly status = input.required<string>();
-  toneClass = () =>
-    this.status() === 'Cancelled'
-      ? 'bg-red-50 text-red-800 border-red-200'
-      : this.status() === 'Awaiting Reports'
-        ? 'bg-amber-50 text-amber-900 border-amber-200'
-        : this.status() === 'New Consultation'
-          ? 'bg-blue-50 text-blue-800 border-blue-200'
-          : 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  toneClass = () => {
+    const s = this.status();
+    if (s === 'Cancelled') {
+      return 'bg-red-50 text-red-800 border-red-200';
+    }
+    if (s === 'Awaiting Reports' || s === 'Waiting for Report') {
+      return 'bg-amber-50 text-amber-900 border-amber-200';
+    }
+    if (s === 'New Consultation' || s === 'Pending') {
+      return 'bg-blue-50 text-blue-800 border-blue-200';
+    }
+    return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  };
   displayText = () => machinePoolName(this.status());
 }

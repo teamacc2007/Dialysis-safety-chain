@@ -607,7 +607,7 @@ export class ClinicalIntakeComponent {
                   {{ subCount(p) }}
                 </span>
               </td>
-              <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
+              <td class="px-2 py-3"><app-clinical-status [status]="displayStatus(p.status)" /></td>
               <td class="max-w-56 px-2 py-3 text-slate-700">{{ formatClinical(p.complication || seedComplication(p)) }}</td>
               <td class="max-w-64 whitespace-pre-wrap px-2 py-3 text-slate-700">{{ formatClinical(criticalAlert(p)) }}</td>
             </tr>
@@ -620,7 +620,10 @@ export class ClinicalIntakeComponent {
 export class OpdActionTableComponent {
   readonly records = input.required<ClinicalRecord[]>();
   readonly showFormStatus = input<boolean>(false);
+  readonly opdStatusMode = input<boolean>(false);
   readonly openPatient = output<string>();
+
+  displayStatus = (status: string) => (this.opdStatusMode() ? mapOpdStatusLabel(status) : status);
 
   readonly headers = computed(() => {
     const cols = [
@@ -655,6 +658,19 @@ interface StatusGroupTileDef {
   statuses: ClinicalRecord['status'][];
   icon: string;
   tone: string;
+}
+
+const OPD_STATUS_OPTIONS: { value: string; label: string; statuses: string[] }[] = [
+  { value: 'Pending', label: 'Pending', statuses: ['Pending Schedule', 'New Consultation', 'Reports Uploaded'] },
+  { value: 'Waiting for Report', label: 'Waiting for Report', statuses: ['Awaiting Reports'] },
+  { value: 'Scheduled', label: 'Scheduled', statuses: ['Scheduled', 'In Session'] },
+  { value: 'Cancelled', label: 'Cancelled', statuses: ['Cancelled'] },
+  { value: 'Completed', label: 'Completed', statuses: ['Completed'] },
+];
+
+function mapOpdStatusLabel(status: string): string {
+  const match = OPD_STATUS_OPTIONS.find(o => o.statuses.includes(status));
+  return match ? match.label : status;
 }
 
 const COMBINED_STATUS_GROUPS: StatusGroupTileDef[] = [
@@ -757,7 +773,7 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
           </div>
 
           @if (isNurse()) {
-            <app-opd-action-table [records]="visible()" (openPatient)="selectedId.set($event)" />
+            <app-opd-action-table [records]="visible()" [opdStatusMode]="worklistRole() === 'OPD'" (openPatient)="selectedId.set($event)" />
           } @else {
             <div class="overflow-x-auto">
               <table class="w-full min-w-[880px] table-fixed border-separate border-spacing-0 text-center text-sm [&_thead]:bg-[#f8f5f7] [&_th]:border-b [&_th]:border-[#e9e3e7] [&_th]:py-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-[0.035em] [&_th]:text-slate-600 [&_td]:py-4 [&_td]:break-words [&_th]:break-words [&_tbody_tr]:transition-colors [&_tbody_tr:not([class*='bg-']):nth-child(even)]:bg-[#fcfbfc] [&_tbody_tr:not([class*='bg-']):hover]:bg-[#faf4f6]">
@@ -963,16 +979,22 @@ export class ClinicalWorklistComponent {
                 (ngModelChange)="statusFilter.set($event)"
               >
                 <option value="All">All statuses</option>
-                @for (item of summaries; track item.status) {
-                  <option [value]="item.status">{{ item.status }}</option>
+                @if (state.role() === 'OPD') {
+                  @for (opt of opdStatusOptions; track opt.value) {
+                    <option [value]="opt.value">{{ opt.label }}</option>
+                  }
+                } @else {
+                  @for (item of summaries; track item.status) {
+                    <option [value]="item.status">{{ item.status }}</option>
+                  }
+                  <option value="In Session">In Session</option>
+                  <option value="Completed">Completed</option>
                 }
-                <option value="In Session">In Session</option>
-                <option value="Completed">Completed</option>
               </select>
             </div>
           </div>
 
-          <app-opd-action-table [records]="visible()" (openPatient)="selectedId.set($event)" />
+          <app-opd-action-table [records]="visible()" [opdStatusMode]="state.role() === 'OPD'" (openPatient)="selectedId.set($event)" />
 
           @if (!visible().length) {
             <p class="p-8 text-center text-sm text-slate-600">No patient records match the selected filters.</p>
@@ -999,6 +1021,8 @@ export class NurseAllPatientsComponent {
   readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly inputCls = INPUT_CLS;
 
+  readonly opdStatusOptions = OPD_STATUS_OPTIONS;
+
   readonly summaries = [
     { status: 'Scheduled', icon: 'calendar', tone: 'text-blue-700' },
     { status: 'Pending Schedule', icon: 'clock', tone: 'text-purple-700' },
@@ -1016,9 +1040,19 @@ export class NurseAllPatientsComponent {
   visible = computed(() => {
     const f = this.statusFilter();
     const q = this.query().toLowerCase();
+    const isOpd = this.state.role() === 'OPD';
     return this.state
       .clinicalRecords()
-      .filter(p => matchesStatusGroup(p, f, ALL_PATIENT_TILE_GROUPS) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q));
+      .filter(p => {
+        if (isOpd && f !== 'All') {
+          const opt = this.opdStatusOptions.find(o => o.value === f);
+          const matchStatus = opt
+            ? opt.statuses.includes(p.status as string)
+            : matchesStatusGroup(p, f, ALL_PATIENT_TILE_GROUPS);
+          return matchStatus && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q);
+        }
+        return matchesStatusGroup(p, f, ALL_PATIENT_TILE_GROUPS) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q);
+      });
   });
 
   detailRole = (): 'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Quality' => {
