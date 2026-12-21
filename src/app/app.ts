@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   BTN_CLS,
@@ -244,6 +244,15 @@ import {
             </div>
 
             <div class="flex items-center gap-2 md:gap-3">
+              <div
+                aria-label="Live date and time"
+                class="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#fcf9fb] px-2.5 py-1.5 text-xs font-medium text-slate-700 sm:px-3"
+              >
+                <app-icon name="clock" className="hidden h-3.5 w-3.5 text-[#6B1D2F] sm:block" />
+                <span class="font-semibold text-slate-900">{{ liveDate() }}</span>
+                <span aria-hidden="true" class="text-slate-300">·</span>
+                <span class="font-mono font-semibold tabular-nums text-[#6B1D2F]">{{ liveTime() }}</span>
+              </div>
               <app-notification-bell [extra]="patientNotificationExtras()" />
               @if (state.role() === 'Patient') {
                 <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700">
@@ -275,7 +284,7 @@ import {
                     @if (state.role() === 'Admin' || (state.role() === 'Quality' && state.view() === 'Audit Logs')) {
                       <button type="button" [class]="btnCls" (click)="state.exportLogs()">
                         <app-icon name="log" className="h-4 w-4" />
-                        Export activity
+                        Export
                       </button>
                     }
                     @if (dashboardSessionDate(); as sessionDate) {
@@ -297,17 +306,17 @@ import {
 
             <!-- ADMIN ANALYTICS (formerly Overview) -->
             @if (state.role() === 'Admin' && state.view() === 'Analytics') {
-              <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 @for (kpi of overviewKpis(); track kpi[0]) {
-                  <section [class]="panelCls + ' p-4'">
+                  <section [class]="panelCls + ' p-3.5'">
                     <div class="flex items-center justify-between gap-2">
-                      <h2 class="min-w-0 break-words text-sm text-slate-600">{{ kpi[0] }}</h2>
-                      <span class="rounded-xl border border-[#f0e0e6] bg-linear-to-br from-[#faf2f5] to-[#f3e3e9] p-2.5 text-[#6B1D2F]">
-                        <app-icon [name]="kpi[3]" />
+                      <h2 class="min-w-0 break-words text-xs font-medium text-slate-600">{{ kpi[0] }}</h2>
+                      <span class="rounded-lg border border-[#f0e0e6] bg-linear-to-br from-[#faf2f5] to-[#f3e3e9] p-2 text-[#6B1D2F]">
+                        <app-icon [name]="kpi[3]" className="h-4 w-4" />
                       </span>
                     </div>
-                    <p class="my-3 text-4xl font-semibold tracking-tight">{{ kpi[1] }}</p>
-                    <p class="text-xs leading-5 text-slate-600">{{ kpi[2] }}</p>
+                    <p class="my-2 text-2xl font-semibold tracking-tight">{{ kpi[1] }}</p>
+                    <p class="text-xs leading-4 text-slate-600">{{ kpi[2] }}</p>
                   </section>
                 }
               </div>
@@ -316,7 +325,7 @@ import {
                 <h1 class="text-2xl font-semibold tracking-tight">Analytics</h1>
                 <button type="button" [class]="btnCls" (click)="state.exportLogs()">
                   <app-icon name="log" className="h-4 w-4" />
-                  Export activity
+                  Export
                 </button>
               </div>
 
@@ -332,7 +341,7 @@ import {
                   [disabled]="!state.holds().length"
                   (click)="state.go('Cleaning Verification')"
                 >
-                  Review Locked Machines
+                  Review
                   <app-icon name="arrow" className="h-4 w-4" />
                 </button>
               </div>
@@ -388,7 +397,7 @@ import {
               <app-clinical-worklist worklistRole="Doctor" [directory]="true" />
             }
             @if (state.role() === 'Admin' && state.view() === 'Patients') {
-              <app-doctor-patients [compactHeader]="true" />
+              <app-nurse-all-patients />
             }
 
             <!-- TECHNICIAN PORTAL -->
@@ -534,7 +543,7 @@ import {
                   [disabled]="state.cleaningUnlockBlocked() || (state.selectedMachine().cleaningRequired && !state.selectedMachine().adminLocked)"
                   (click)="state.releaseSelectedLock()"
                 >
-                  Unlock Machine
+                  Unlock
                 </button>
               }
             </div>
@@ -563,7 +572,7 @@ import {
                       (click)="complaintDraft.set(''); state.cleaningComplaintOpen.set(true)"
                     >
                       <app-icon name="log" className="h-4 w-4" />
-                      Raise Complaint
+                      Complaint
                     </button>
                     <span class="text-sm text-slate-600">
                       {{ state.selectedCleaner() ? 'To: ' + state.selectedCleaner()!.name : 'Cleaning technician not recorded' }}
@@ -660,7 +669,7 @@ import {
                     (click)="state.verifyCleaningMachine()"
                   >
                     <app-icon [name]="state.inspections().length === 2 ? 'check' : 'lock'" />
-                    Verify &amp; Unlock Machine
+                    Verify
                   </button>
                 }
               </div>
@@ -673,6 +682,7 @@ import {
                 [canApproveMaintenance]="state.role() === 'Admin'"
                 (saveStaff)="onUpdateMachineStaff($event)"
                 (approveMaintenance)="state.approveMachineMaintenance(state.selectedMachineId())"
+                (lockMachine)="state.lockMachineWithDocuments(state.selectedMachineId(), $event.reason, $event.documents)"
                 (viewLockReason)="state.modal.set('Machine lock reason')"
                 (openHistory)="openSelectedMachineHistory()"
               />
@@ -682,7 +692,7 @@ import {
               <app-machine-history [machine]="state.selectedMachine()" />
               @if (state.selectedMachine().status === 'HOLD') {
                 <button type="button" [class]="btnCls + ' mt-4'" (click)="state.modal.set('Machine lock reason')">
-                  View Lock Reason
+                  Lock Reason
                 </button>
               }
             }
@@ -740,7 +750,7 @@ import {
     }
   `,
 })
-export class App {
+export class App implements OnDestroy {
   readonly state = inject(DialysisStateService);
 
   readonly btnCls = BTN_CLS;
@@ -749,6 +759,17 @@ export class App {
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
   readonly roleLabelFn = roleLabel;
+
+  readonly now = signal(new Date());
+  readonly liveDate = computed(() => formatDateDDMMYYYY(this.now()));
+  readonly liveTime = computed(() =>
+    this.now().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
+  );
+  private clockTimer = setInterval(() => this.now.set(new Date()), 1000);
+
+  ngOnDestroy(): void {
+    clearInterval(this.clockTimer);
+  }
 
   readonly complaintDraft = signal('');
   readonly inspectionChecklist = [
@@ -799,7 +820,8 @@ export class App {
     return [
       ['Total fleet', total, 'Across all dedicated pools', 'machine'],
       ['Active in-session', active, `${total ? Math.round((active / total) * 100) : 0}% fleet utilization`, 'heart'],
-      ['Ready / Locked machines', `${ready}/${locked}`, 'Cleaned & verified / Awaiting clearance', 'shield'],
+      ['Ready machines', ready, 'Cleaned & verified for treatment', 'check'],
+      ['Locked machines', locked, 'Awaiting cleaning or clearance', 'shield'],
     ];
   });
 

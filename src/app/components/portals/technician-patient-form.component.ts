@@ -1003,7 +1003,7 @@ function buildInitialTechnicianForm(
             </label>
             <div class="flex justify-end gap-2">
               <button type="button" [class]="btnCls" (click)="editRequestOpen.set(false)">Cancel</button>
-              <button type="submit" [class]="primaryCls" [disabled]="!editRequestReason().trim()">Send Request</button>
+              <button type="submit" [class]="primaryCls" [disabled]="!editRequestReason().trim()">Send</button>
             </div>
           </form>
         </app-dialog>

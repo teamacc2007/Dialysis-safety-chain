@@ -32,13 +32,14 @@ import { downloadBrandedExcel } from '../../utils/excel-export';
 import { BadgeComponent } from '../shared/badge.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
+import { SearchExpandComponent } from '../shared/search-expand.component';
 
 type HistorySectionTab = 'Sessions' | 'Cleaning';
 
 @Component({
   selector: 'app-machine-history-landing',
   standalone: true,
-  imports: [FormsModule, BadgeComponent, DialogComponent, IconComponent],
+  imports: [FormsModule, BadgeComponent, DialogComponent, IconComponent, SearchExpandComponent],
   template: `
     <div class="space-y-5">
       <!-- Top Header & Toggle Toolbar -->
@@ -68,11 +69,11 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" [class]="btnCls" [disabled]="exporting()" (click)="exportActiveSectionExcel()">
               <app-icon name="download" className="h-4 w-4" />
-              Export Excel
+              Excel
             </button>
             <button type="button" [class]="primaryCls" [disabled]="exporting()" (click)="exportActiveSectionPdf()">
               <app-icon name="download" className="h-4 w-4" />
-              {{ exporting() ? 'Generating PDF...' : activeTab() === 'Sessions' ? 'Export Sessions PDF' : 'Export Cleaning PDF' }}
+              {{ exporting() ? 'Exporting...' : 'PDF' }}
             </button>
           </div>
         </div>
@@ -119,7 +120,7 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
                 (click)="state.approveMachineMaintenance(machine().id)"
                 class="cursor-pointer rounded-lg bg-[#6B1D2F] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#541624]"
               >
-                Approve Done
+                Approve
               </button>
             }
           </div>
@@ -167,16 +168,16 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
             </div>
           </div>
 
-          <label class="grid min-w-[200px] flex-1 gap-1 text-xs font-semibold text-slate-600">
-            Search
-            <input
-              aria-label="Search machine history"
+          <div class="grid min-w-[220px] flex-1 gap-1 text-xs font-semibold text-slate-600">
+            <span>Search</span>
+            <app-search-expand
+              ariaLabel="Search machine history"
               placeholder="Session ID, patient, UHID, cleaning log..."
-              [class]="inputCls + ' h-10'"
-              [ngModel]="query()"
-              (ngModelChange)="query.set($event)"
+              expandedClass="w-full"
+              [value]="query()"
+              (valueChange)="query.set($event)"
             />
-          </label>
+          </div>
 
           <label class="grid gap-1 text-xs font-semibold text-slate-600">
             From Date
@@ -296,7 +297,6 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
                   <th class="px-5 py-3">DATE</th>
                   <th class="px-5 py-3">CLEANING LOG ID</th>
                   <th class="px-5 py-3">SESSION ID</th>
-                  <th class="px-5 py-3">IMAGES</th>
                   <th class="px-5 py-3">VERIFICATION</th>
                   <th class="px-5 py-3">LOCK STATUS</th>
                 </tr>
@@ -314,20 +314,6 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
                       >
                         {{ row.linkedSessionId }}
                       </button>
-                    </td>
-                    <td class="whitespace-nowrap px-5 py-3">
-                      @if (row.cleaningImages.length) {
-                        <button
-                          type="button"
-                          (click)="previewPhotos.set({ title: row.cleaningLogId + ' · ' + row.linkedSessionId, subtitle: row.dateDisplay + ' · ' + row.disinfectionType, photos: row.cleaningImages })"
-                          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-[#6B1D2F] hover:border-[#c8aeb8] hover:bg-[#faf4f6] cursor-pointer"
-                        >
-                          <img [src]="row.cleaningImages[0].src" [alt]="row.cleaningImages[0].label" class="h-5 w-7 rounded object-cover" />
-                          <span>{{ row.cleaningImages.length }}</span>
-                        </button>
-                      } @else {
-                        <span class="text-xs text-slate-500">None</span>
-                      }
                     </td>
                     <td class="whitespace-nowrap px-5 py-3">
                       <span [class]="'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ' + verificationTone(row.verificationStatus)">

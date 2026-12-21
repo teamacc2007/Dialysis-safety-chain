@@ -308,7 +308,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
           </label>
 
           <!-- Custom Section Dropdown with Lock / Edit / Eye Icons -->
-          <div class="relative grid w-full sm:w-80 max-w-full min-w-0 gap-1.5" #sectionDropdownWrap>
+          <div class="relative grid w-full sm:w-[25rem] lg:w-[27rem] max-w-full min-w-0 gap-1.5" #sectionDropdownWrap>
             <span class="text-xs font-semibold text-slate-700">Section</span>
             @if (currentMeta(); as activeMeta) {
               <button
@@ -324,12 +324,9 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <span
                     [title]="sectionAccessBadge(activeMeta.id)"
                     [attr.aria-label]="sectionAccessBadge(activeMeta.id)"
-                    [class]="'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ' + sectionAccessPillTone(activeMeta.id)"
+                    [class]="'inline-flex h-6 w-6 items-center justify-center rounded-full ' + sectionAccessPillTone(activeMeta.id)"
                   >
                     <app-icon [name]="sectionAccessIcon(activeMeta.id)" className="h-3.5 w-3.5" />
-                    @if (sectionAccessHint(activeMeta.id); as hint) {
-                      <span class="hidden sm:inline">{{ hint }}</span>
-                    }
                   </span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5 shrink-0 text-[#6B1D2F] transition-transform" [class.rotate-180]="sectionMenuOpen()" aria-hidden="true">
                     <path d="m6 9 6 6 6-6" />
@@ -342,35 +339,33 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
               <div
                 role="listbox"
                 aria-label="Clinical form sections"
-                class="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-64 min-w-[270px] overflow-y-auto rounded-2xl border border-[#e6dce1] bg-white p-1.5 shadow-elevated"
+                class="absolute left-0 top-full z-40 mt-1.5 max-h-72 w-full min-w-[300px] sm:min-w-[380px] overflow-y-auto rounded-2xl border border-[#e6dce1] bg-white p-1.5 shadow-elevated"
               >
                 @for (sec of filteredSections(); track sec.id) {
                   @let selected = sec.id === activeSection();
+                  @let seqLocked = isSequentialLocked(sec.id);
                   <button
                     type="button"
                     role="option"
                     [attr.aria-selected]="selected"
+                    [attr.aria-disabled]="seqLocked"
                     (click)="pickSectionFromMenu(sec.id)"
                     [class]="
-                      'flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition cursor-pointer ' +
-                      (selected ? 'bg-[#f7e7ed] font-semibold text-[#6B1D2F]' : 'text-slate-700 hover:bg-[#faf1f4] hover:text-[#411522]')
+                      'flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition ' +
+                      (seqLocked
+                        ? 'cursor-not-allowed text-slate-400 bg-slate-50/70'
+                        : selected
+                          ? 'cursor-pointer bg-[#f7e7ed] font-semibold text-[#6B1D2F]'
+                          : 'cursor-pointer text-slate-700 hover:bg-[#faf1f4] hover:text-[#411522]')
                     "
                   >
-                    <span class="min-w-0 truncate">{{ sec.num }}. {{ sec.shortTitle }}</span>
-                    <span class="flex shrink-0 items-center gap-2">
-                      <span
-                        [title]="sectionAccessBadge(sec.id)"
-                        [attr.aria-label]="sectionAccessBadge(sec.id)"
-                        [class]="'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ' + sectionAccessPillTone(sec.id)"
-                      >
-                        <app-icon [name]="sectionAccessIcon(sec.id)" className="h-3.5 w-3.5" />
-                        @if (sectionAccessHint(sec.id); as hint) {
-                          <span>{{ hint }}</span>
-                        }
-                      </span>
-                      @if (selected) {
-                        <app-icon name="check" className="h-4 w-4 text-[#6B1D2F]" />
-                      }
+                    <span class="min-w-0 flex-1 leading-4">{{ sec.num }}. {{ sec.shortTitle }}</span>
+                    <span
+                      [title]="sectionAccessBadge(sec.id)"
+                      [attr.aria-label]="sectionAccessBadge(sec.id)"
+                      [class]="'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ' + sectionAccessPillTone(sec.id)"
+                    >
+                      <app-icon [name]="sectionAccessIcon(sec.id)" className="h-3.5 w-3.5" />
                     </span>
                   </button>
                 }
@@ -383,6 +378,72 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
           <p role="status" class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
             {{ saveMessage() }}
           </p>
+        }
+        @if (saveError()) {
+          <p role="alert" class="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-900">
+            {{ saveError() }}
+          </p>
+        }
+
+        @if (activeFrozenInfo(); as freeze) {
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-slate-700">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-900">
+                <app-icon name="lock" className="h-3.5 w-3.5" />
+                {{ freeze.label }} · Frozen
+              </span>
+              @if (freeze.by) {
+                <span>Submitted by <strong>{{ freeze.by }}</strong></span>
+              }
+              @if (freeze.at) {
+                <span>· {{ formatFreezeTime(freeze.at) }}</span>
+              }
+            </div>
+
+            @if (freeze.editRequest?.status === 'pending') {
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 font-semibold text-amber-900">
+                <app-icon name="clock" className="h-3.5 w-3.5" />
+                Edit Request Pending Approval
+              </span>
+            } @else {
+              <div class="flex flex-wrap items-center gap-2">
+                @if (freeze.editRequest?.status === 'rejected') {
+                  <span class="rounded-full bg-rose-100 px-2.5 py-0.5 font-semibold text-rose-800">
+                    Previous Request Rejected
+                  </span>
+                }
+                <button
+                  type="button"
+                  [class]="btnCls + ' min-h-8! px-3! text-xs! border-[#6B1D2F]/30 text-[#6B1D2F]'"
+                  (click)="editRequestOpen.set(!editRequestOpen())"
+                >
+                  <app-icon name="edit" className="h-3.5 w-3.5" />
+                  Request Edit
+                </button>
+              </div>
+            }
+          </div>
+
+          @if (editRequestOpen() && freeze.editRequest?.status !== 'pending') {
+            <div class="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <input
+                type="text"
+                aria-label="Reason for form edit request"
+                [class]="fieldCls + ' flex-1 min-w-56 h-9! text-xs!'"
+                [ngModel]="editRequestReason()"
+                (ngModelChange)="editRequestReason.set($event)"
+                placeholder="Enter clinical reason to request edit access..."
+              />
+              <button
+                type="button"
+                [disabled]="!editRequestReason().trim()"
+                (click)="submitEditRequest()"
+                [class]="primaryCls + ' min-h-9! px-3.5! text-xs!'"
+              >
+                Submit
+              </button>
+            </div>
+          }
         }
       </section>
 
@@ -444,7 +505,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 @if (editA1) {
                   <div class="flex justify-end">
                     <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('A1–A2 Identification & Baseline Profile', 'a1a2')">
-                      Save A1–A2 Profile
+                      Save
                     </button>
                   </div>
                 }
@@ -630,7 +691,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
 
                 @if (editA3) {
                   <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveA3A5DoctorOnly()">Save A3–A5 &amp; Vascular Access</button>
+                    <button type="button" [class]="primaryCls" (click)="saveA3A5DoctorOnly()">Save</button>
                   </div>
                 }
               </div>
@@ -827,7 +888,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 @if (editDoc) {
                   <div class="flex justify-end">
                     <button type="button" [class]="primaryCls" (click)="saveDoctorSections('A6–A8, HCV Chronology & D3 Advisory')">
-                      Save Doctor Case Sheet Sections
+                      Save
                     </button>
                   </div>
                 }
@@ -864,7 +925,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 </div>
                 @if (editE1) {
                   <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E1 Patient Care & Counselling', 'e1')">Save E1 Table</button>
+                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E1 Patient Care & Counselling', 'e1')">Save</button>
                   </div>
                 }
               </div>
@@ -910,7 +971,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 </div>
                 @if (editE2) {
                   <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E2 Missed Dialysis Deviations', 'e2')">Save E2 Deviations</button>
+                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E2 Missed Dialysis Deviations', 'e2')">Save</button>
                   </div>
                 }
               </div>
@@ -957,7 +1018,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   </div>
                   @if (editE3) {
                     <div class="mt-3 flex justify-end">
-                      <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E3 CAPA Linkage', 'e3')">Save E3 CAPA</button>
+                      <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E3 CAPA Linkage', 'e3')">Save</button>
                     </div>
                   }
                 </div>
@@ -1038,7 +1099,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
 
                 @if (editPre) {
                   <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('Pre-Dialysis Nursing Assessment', 'preDialysis')">Save Pre-Dialysis Assessment</button>
+                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('Pre-Dialysis Nursing Assessment', 'preDialysis')">Save</button>
                   </div>
                 }
               </div>
@@ -1080,7 +1141,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
 
                 @if (editTech) {
                   <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveTechSection('Prescribed Treatment & Equipment')">Save Equipment Details</button>
+                    <button type="button" [class]="primaryCls" (click)="saveTechSection('Prescribed Treatment & Equipment')">Save</button>
                   </div>
                 }
               </div>
@@ -1121,7 +1182,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 </div>
                 @if (editPreUse) {
                   <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveTechSection('Pre-Use Verification')">Save Pre-Use Verification</button>
+                    <button type="button" [class]="primaryCls" (click)="saveTechSection('Pre-Use Verification')">Save</button>
                   </div>
                 }
               </div>
@@ -1233,7 +1294,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 @if (editIntraObs || editMeds || editComps) {
                   <div class="flex justify-end">
                     <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('Intradialytic Record', 'intradialytic')">
-                      Save Intradialytic Entries
+                      Save
                     </button>
                   </div>
                 }
@@ -1327,7 +1388,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 @if (editPost) {
                   <div class="flex justify-end">
                     <button type="button" [class]="greenCls" (click)="saveCaseSheetNurseSlice('Post-Dialysis Assessment & Discharge Criteria', 'postDialysis')">
-                      Save Post-Dialysis &amp; Discharge Criteria
+                      Save
                     </button>
                   </div>
                 }
@@ -1365,13 +1426,45 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
             }
           </div>
 
-          <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
             <button type="button" [class]="btnCls" [disabled]="!hasPrevSection()" (click)="stepSection(-1)">
-              <app-icon name="chevron" className="h-4 w-4" />Previous Section
+              <app-icon name="chevron" className="h-4 w-4" />Back
             </button>
-            <button type="button" [class]="btnCls" [disabled]="!hasNextSection()" (click)="stepSection(1)">
-              Next Section<app-icon name="arrow" className="h-4 w-4" />
-            </button>
+
+            @if (nextSectionBlockedMessage()) {
+              <p class="max-w-xl text-xs font-medium text-amber-800">
+                {{ nextSectionBlockedMessage() }}
+              </p>
+            }
+
+            <div class="flex flex-wrap items-center gap-2">
+              @if (canShowDoctorSubmitButton()) {
+                <button
+                  type="button"
+                  [class]="canSubmitDoctorForm() ? greenCls : btnCls"
+                  [disabled]="!canSubmitDoctorForm()"
+                  (click)="submitDoctorFormComplete()"
+                >
+                  <app-icon name="check" className="h-4 w-4" />
+                  Submit
+                </button>
+              } @else if (canShowFreezeButton()) {
+                <button
+                  type="button"
+                  [class]="canFreezeRoleForm() ? greenCls : btnCls"
+                  [disabled]="!canFreezeRoleForm()"
+                  (click)="freezeCurrentRoleForm()"
+                >
+                  <app-icon name="lock" className="h-4 w-4" />
+                  Submit
+                </button>
+              }
+              @if (hasNextSection()) {
+                <button type="button" [class]="btnCls" [disabled]="!canAdvanceNext()" (click)="stepSection(1)">
+                  Next<app-icon name="arrow" className="h-4 w-4" />
+                </button>
+              }
+            </div>
           </footer>
         </section>
       }
@@ -1427,6 +1520,9 @@ export class PatientFormsWorkspaceComponent {
   readonly sectionMenuOpen = signal(false);
   readonly sectionDropdownWrap = viewChild<ElementRef<HTMLElement>>('sectionDropdownWrap');
   readonly saveMessage = signal('');
+  readonly saveError = signal('');
+  readonly editRequestOpen = signal(false);
+  readonly editRequestReason = signal('');
 
   readonly nurseForm = signal<NurseFormData>({} as NurseFormData);
   readonly doctorForm = signal<DoctorFormData>({} as DoctorFormData);
@@ -1438,16 +1534,28 @@ export class PatientFormsWorkspaceComponent {
   constructor() {
     effect(() => {
       const p = this.patient();
+      const nextTech = createDefaultTechForm(p);
+      if (nextTech.preUseChecks.length && !nextTech.preUseChecks[0].timeException) {
+        const auto = this.state.fetchTechnicianAutoData(p.uhid || p.id, p);
+        if (auto.previousCleaningLogSummary) {
+          nextTech.preUseChecks[0] = {
+            ...nextTech.preUseChecks[0],
+            timeException: auto.previousCleaningLogSummary,
+          };
+        }
+      }
       if (this.syncedPatientId !== p.id) {
         this.syncedPatientId = p.id;
         this.nurseForm.set(createDefaultNurseForm(p));
         this.doctorForm.set(createDefaultDoctorForm(p));
-        this.techForm.set(createDefaultTechForm(p));
+        this.techForm.set(nextTech);
+        this.editRequestOpen.set(false);
+        this.editRequestReason.set('');
         this.applyRoleLandingDefault();
       } else {
         this.nurseForm.set(createDefaultNurseForm(p));
         this.doctorForm.set(createDefaultDoctorForm(p));
-        this.techForm.set(createDefaultTechForm(p));
+        this.techForm.set(nextTech);
       }
     });
 
@@ -1460,35 +1568,49 @@ export class PatientFormsWorkspaceComponent {
         if (meta) this.activeDoc.set(meta.doc);
         this.activeSection.set(jump.section);
         this.saveMessage.set('');
+        this.saveError.set('');
       }
     });
   }
 
   private applyRoleLandingDefault(): void {
-    this.roleFilter.set('All');
     this.sectionMenuOpen.set(false);
+    this.saveMessage.set('');
+    this.saveError.set('');
     const r = this.role();
     if (r === 'OPD') {
+      this.roleFilter.set('OPD');
       this.activeDoc.set('casesheet');
       this.activeSection.set('cs_a1a2');
     } else if (r === 'Doctor') {
+      this.roleFilter.set('Doctor');
       this.activeDoc.set('casesheet');
-      this.activeSection.set('cs_a6a8');
+      const docOrder: WorkspaceSectionId[] = ['cs_a3a5', 'cs_a6a8', 'cs_e2'];
+      this.activeSection.set(docOrder.find(id => !this.isSectionComplete(id)) || 'cs_a3a5');
     } else if (r === 'Technician') {
+      this.roleFilter.set('Technician');
       this.activeDoc.set('daily');
-      this.activeSection.set(isIntradialyticSectionOpen(this.patient()) ? 'daily_intradialytic' : 'daily_tech_equip');
+      const techOrder: WorkspaceSectionId[] = this.isIntraOpen()
+        ? ['daily_tech_equip', 'daily_preuse', 'daily_intradialytic']
+        : ['daily_tech_equip', 'daily_preuse'];
+      this.activeSection.set(techOrder.find(id => !this.isSectionComplete(id)) || 'daily_tech_equip');
     } else if (r === 'Nurse') {
+      this.roleFilter.set('Nurse');
       if (isPostDialyticSectionOpen(this.patient())) {
         this.activeDoc.set('daily');
-        this.activeSection.set('daily_post');
+        const dailyOrder: WorkspaceSectionId[] = ['daily_pre', 'daily_intradialytic', 'daily_post'];
+        this.activeSection.set(dailyOrder.find(id => !this.isSectionComplete(id)) || 'daily_post');
       } else if (this.hasDailySession()) {
         this.activeDoc.set('daily');
-        this.activeSection.set('daily_pre');
+        const activeOrder: WorkspaceSectionId[] = this.isIntraOpen() ? ['daily_pre', 'daily_intradialytic'] : ['daily_pre'];
+        this.activeSection.set(activeOrder.find(id => !this.isSectionComplete(id)) || 'daily_pre');
       } else {
         this.activeDoc.set('casesheet');
-        this.activeSection.set('cs_a1a2');
+        const csOrder: WorkspaceSectionId[] = ['cs_a1a2', 'cs_e1', 'cs_e3'];
+        this.activeSection.set(csOrder.find(id => !this.isSectionComplete(id)) || 'cs_a1a2');
       }
     } else {
+      this.roleFilter.set('All');
       this.activeDoc.set('casesheet');
       this.activeSection.set('cs_header');
     }
@@ -1645,6 +1767,7 @@ export class PatientFormsWorkspaceComponent {
     this.activeDoc.set(doc);
     this.sectionMenuOpen.set(false);
     this.saveMessage.set('');
+    this.saveError.set('');
     let list = this.filteredSections();
     if (!list.length) {
       this.roleFilter.set('All');
@@ -1659,6 +1782,7 @@ export class PatientFormsWorkspaceComponent {
     this.roleFilter.set(rf);
     this.sectionMenuOpen.set(false);
     this.saveMessage.set('');
+    this.saveError.set('');
     const inCurrent = WORKSPACE_SECTIONS.filter(s => s.doc === this.activeDoc() && (rf === 'All' || s.roles.includes(rf)));
     if (inCurrent.length) {
       if (!inCurrent.some(s => s.id === this.activeSection())) {
@@ -1680,6 +1804,11 @@ export class PatientFormsWorkspaceComponent {
   }
 
   pickSectionFromMenu(id: WorkspaceSectionId): void {
+    if (this.isSequentialLocked(id)) {
+      this.saveError.set('Please complete all required fields in the previous section first.');
+      this.sectionMenuOpen.set(false);
+      return;
+    }
     this.jumpToSection(id);
     this.sectionMenuOpen.set(false);
   }
@@ -1705,6 +1834,7 @@ export class PatientFormsWorkspaceComponent {
     if (meta && meta.doc !== this.activeDoc()) this.activeDoc.set(meta.doc);
     this.activeSection.set(id);
     this.saveMessage.set('');
+    this.saveError.set('');
   }
 
   hasPrevSection(): boolean {
@@ -1718,25 +1848,430 @@ export class PatientFormsWorkspaceComponent {
     return idx >= 0 && idx < list.length - 1;
   }
 
+  canAdvanceNext(): boolean {
+    if (!this.hasNextSection()) return false;
+    const list = this.filteredSections();
+    const currIdx = list.findIndex(s => s.id === this.activeSection());
+    const curr = list[currIdx]?.id;
+    const next = list[currIdx + 1]?.id;
+    if (curr && this.role() !== 'Doctor' && this.canEditSection(curr) && !this.isSectionComplete(curr)) {
+      return false;
+    }
+    if (next && this.isSequentialLocked(next)) {
+      return false;
+    }
+    return true;
+  }
+
+  private missingRequiredFieldsForSection(id: WorkspaceSectionId): string[] {
+    const nf = this.nurseForm();
+    const df = this.doctorForm();
+    const tf = this.techForm();
+    const missing: string[] = [];
+    switch (id) {
+      case 'cs_a1a2': {
+        if (this.blank(nf.dialysisType)) missing.push('HD Type');
+        if (this.blank(nf.primaryRenalDiagnosis)) missing.push('Primary renal diagnosis');
+        if (this.blank(nf.ckdStage)) missing.push('CKD stage');
+        if (this.blank(nf.allergies)) missing.push('Allergies');
+        const extraFilled = [
+          nf.dialysisVintage,
+          nf.firstDialysisDate,
+          nf.referringFacility,
+          nf.comorbidities,
+          nf.mobilityFallRisk,
+          nf.residualUrineOutput,
+        ].some(v => !this.blank(v));
+        if (!extraFilled) missing.push('Vintage / First dialysis date / Referring facility / Comorbidities');
+        return missing;
+      }
+      case 'cs_a3a5':
+        if (this.blank(nf.accessType)) missing.push('Access type');
+        if (this.blank(nf.accessSide)) missing.push('Access side');
+        if (this.blank(nf.anatomicalSite)) missing.push('Anatomical site');
+        return missing;
+      case 'cs_a6a8':
+        if (this.blank(df.frequencyDays)) missing.push('Frequency days');
+        if (this.blank(df.modality)) missing.push('Modality');
+        if (this.blank(df.dialyserSpecification)) missing.push('Dialyser specification');
+        if (this.blank(df.sessionDurationMin)) missing.push('Session duration');
+        if (this.blank(df.qbQd)) missing.push('Qb / Qd');
+        return missing;
+      case 'cs_e1':
+        if (!nf.e1Checks?.length || !nf.e1Checks.every(r => !this.blank(r.responsibleStaffOutcome) && !this.blank(r.outcome))) {
+          missing.push('All 8 E1 rows (Responsible staff & Outcome)');
+        }
+        return missing;
+      case 'cs_e2':
+        if (!nf.attendanceDeviations?.some(r => !this.blank(r.scheduledDateTime) && !this.blank(r.attendanceSession))) {
+          missing.push('Scheduled Date/Time & Attendance ("Nil" if none)');
+        }
+        return missing;
+      case 'cs_e3':
+        if (!nf.capaLinkage?.some(r => !this.blank(r.reference) && !this.blank(r.actionDueDate) && !this.blank(r.closureEvidence))) {
+          missing.push('CAPA Reference, Action/Due Date & Closure Evidence');
+        }
+        return missing;
+      case 'daily_pre':
+        if (this.blank(nf.senderName)) missing.push('Sender Name');
+        if (this.blank(nf.painScoreSiteOnset)) missing.push('Pain score');
+        if (this.blank(nf.preDialysisAccessCheck)) missing.push('Access site check');
+        if (this.blank(nf.symptoms)) missing.push('Symptoms');
+        return missing;
+      case 'daily_tech_equip':
+        if (this.blank(tf.dialysisNo)) missing.push('Dialysis no.');
+        if (this.blank(tf.dialyserId)) missing.push('Dialyser ID');
+        if (this.blank(tf.dialysisDuration)) missing.push('Dialysis duration');
+        if (this.blank(tf.qb)) missing.push('Qb');
+        if (this.blank(tf.qd)) missing.push('Qd');
+        if (this.blank(tf.ufGoal)) missing.push('UF goal');
+        return missing;
+      case 'daily_preuse':
+        if (!tf.preUseChecks?.length || !tf.preUseChecks.every(r => !this.blank(r.result))) {
+          missing.push('All 7 Pre-Use Check results (Y/N/NA)');
+        }
+        return missing;
+      case 'daily_intradialytic':
+        if (this.role() === 'Technician') missing.push('Intradialytic observation (Time & BP)');
+        else if (this.role() === 'Nurse') missing.push('Medication or Complication row');
+        else missing.push('Intradialytic observation, Medication, or Complication row');
+        return missing;
+      case 'daily_post':
+        if (this.blank(nf.postWeight)) missing.push('Post weight');
+        if (this.blank(nf.ufTargetVsAchieved)) missing.push('UF target vs achieved');
+        if (this.blank(nf.postBp)) missing.push('Post BP');
+        if (this.blank(nf.accessHaemostasis)) missing.push('Access haemostasis');
+        if (!nf.dischargeCriteria?.length || !nf.dischargeCriteria.every(c => !this.blank(c.met))) {
+          missing.push('All 5 Discharge Criteria (Yes/No)');
+        }
+        if (this.blank(nf.ufDifferenceOver15)) missing.push('UF > 15% difference check');
+        return missing;
+      default:
+        return [];
+    }
+  }
+
+  nextSectionBlockedMessage(): string {
+    if (this.hasNextSection()) {
+      const list = this.filteredSections();
+      const currIdx = list.findIndex(s => s.id === this.activeSection());
+      const curr = list[currIdx]?.id;
+      const next = list[currIdx + 1]?.id;
+      if (curr && this.role() !== 'Doctor' && this.canEditSection(curr) && !this.isSectionComplete(curr)) {
+        const missing = this.missingRequiredFieldsForSection(curr);
+        return missing.length
+          ? `Complete required fields before moving next: ${missing.join(', ')}.`
+          : 'Fill & complete required fields in this section before moving to the next section.';
+      }
+      if (next && this.isSequentialLocked(next)) {
+        return 'Complete your previous assigned section before opening the next section.';
+      }
+      return '';
+    }
+    const target = this.activeFreezeTargetRole();
+    if (target && !this.isRoleFormFrozen(target) && !this.canFreezeRoleForm()) {
+      const req = this.requiredSectionsForRoleForm(target);
+      const incomplete = req.filter(id => !this.isSectionComplete(id));
+      if (incomplete.length) {
+        const names = incomplete.map(id => WORKSPACE_SECTIONS.find(s => s.id === id)?.shortTitle || id);
+        return `Complete remaining assigned sections before final submit: ${names.join(', ')}.`;
+      }
+      if (target === 'Technician' && !this.isIntraOpen() && !this.isFinished()) {
+        return 'Final submit unlocks after Start Dialysis opens Intradialytic Observations.';
+      }
+      if (target === 'Nurse' && !this.isFinished()) {
+        return 'Final submit unlocks after dialysis finishes and Post-Dialytic Discharge is completed.';
+      }
+    }
+    return '';
+  }
+
   stepSection(delta: number): void {
     const list = this.filteredSections();
-    const nextIdx = list.findIndex(s => s.id === this.activeSection()) + delta;
-    if (nextIdx >= 0 && nextIdx < list.length) {
-      this.activeSection.set(list[nextIdx].id);
-      this.saveMessage.set('');
+    const currIdx = list.findIndex(s => s.id === this.activeSection());
+    const nextIdx = currIdx + delta;
+    if (nextIdx < 0 || nextIdx >= list.length) return;
+    if (delta > 0 && !this.canAdvanceNext()) {
+      this.saveError.set(this.nextSectionBlockedMessage() || 'Please complete all required fields before moving to the next section.');
+      return;
     }
+    this.activeSection.set(list[nextIdx].id);
+    this.saveMessage.set('');
+    this.saveError.set('');
+  }
+
+  private blank(v?: string | null): boolean {
+    return !v || !v.trim();
+  }
+
+  private formRoleOwnerForSection(id: WorkspaceSectionId): 'OPD' | 'Nurse' | 'Doctor' | 'Technician' | null {
+    if (id === 'cs_a1a2') return this.role() === 'OPD' ? 'OPD' : 'Nurse';
+    if (id === 'cs_a3a5' || id === 'cs_a6a8' || id === 'cs_e2') return 'Doctor';
+    if (id === 'cs_e1' || id === 'cs_e3' || id === 'daily_pre' || id === 'daily_post') return 'Nurse';
+    if (id === 'daily_tech_equip' || id === 'daily_preuse') return 'Technician';
+    if (id === 'daily_intradialytic') return this.role() === 'Technician' ? 'Technician' : 'Nurse';
+    return null;
+  }
+
+  private isRoleFormFrozen(owner: 'OPD' | 'Nurse' | 'Doctor' | 'Technician'): boolean {
+    const p = this.patient();
+    if (owner === 'OPD') return Boolean(p.nurseForm?.opdSubmitted);
+    if (owner === 'Nurse') return p.nurseForm?.status === 'submitted';
+    if (owner === 'Doctor') return false; // Doctor can edit all forms without freezing/requesting edit
+    return p.technicianForm?.status === 'submitted';
+  }
+
+  isSectionFrozen(id: WorkspaceSectionId): boolean {
+    const r = this.role();
+    if (!r || r === 'Admin' || r === 'Quality' || r === 'Patient' || r === 'Doctor') return false;
+    const owner = this.formRoleOwnerForSection(id);
+    return owner ? this.isRoleFormFrozen(owner) : false;
+  }
+
+  isSectionComplete(id: WorkspaceSectionId): boolean {
+    const nf = this.nurseForm();
+    const df = this.doctorForm();
+    const tf = this.techForm();
+    switch (id) {
+      case 'cs_header':
+      case 'daily_header':
+      case 'daily_turnover':
+        return true;
+      case 'cs_a1a2': {
+        const extraFilled = [
+          nf.dialysisVintage,
+          nf.firstDialysisDate,
+          nf.referringFacility,
+          nf.comorbidities,
+          nf.mobilityFallRisk,
+          nf.residualUrineOutput,
+        ].some(v => !this.blank(v));
+        return !this.blank(nf.dialysisType) && !this.blank(nf.primaryRenalDiagnosis) && !this.blank(nf.ckdStage) && !this.blank(nf.allergies) && extraFilled;
+      }
+      case 'cs_a3a5':
+        return !this.blank(nf.accessType) && !this.blank(nf.accessSide) && !this.blank(nf.anatomicalSite);
+      case 'cs_a6a8':
+        return (
+          !this.blank(df.frequencyDays) &&
+          !this.blank(df.modality) &&
+          !this.blank(df.dialyserSpecification) &&
+          !this.blank(df.sessionDurationMin) &&
+          !this.blank(df.qbQd)
+        );
+      case 'cs_e1':
+        return Boolean(nf.e1Checks?.length && nf.e1Checks.every(r => !this.blank(r.responsibleStaffOutcome) && !this.blank(r.outcome)));
+      case 'cs_e2':
+        return Boolean(nf.attendanceDeviations?.some(r => !this.blank(r.scheduledDateTime) && !this.blank(r.attendanceSession)));
+      case 'cs_e3':
+        return Boolean(nf.capaLinkage?.some(r => !this.blank(r.reference) && !this.blank(r.actionDueDate) && !this.blank(r.closureEvidence)));
+      case 'daily_pre':
+        return !this.blank(nf.senderName) && !this.blank(nf.painScoreSiteOnset) && !this.blank(nf.preDialysisAccessCheck) && !this.blank(nf.symptoms);
+      case 'daily_tech_equip':
+        return !this.blank(tf.dialysisNo) && !this.blank(tf.dialyserId) && !this.blank(tf.dialysisDuration) && !this.blank(tf.qb) && !this.blank(tf.qd) && !this.blank(tf.ufGoal);
+      case 'daily_preuse':
+        return Boolean(tf.preUseChecks?.length && tf.preUseChecks.every(r => !this.blank(r.result)));
+      case 'daily_intradialytic': {
+        const hasObs = Boolean(nf.intradialyticRows?.some(r => !this.blank(r.time) && !this.blank(r.bp)));
+        const hasMeds = Boolean(nf.medicationRows?.some(r => !this.blank(r.medicineDose)));
+        const hasComp = Boolean(nf.complicationRows?.some(r => !this.blank(r.eventTime)));
+        if (this.role() === 'Technician') return hasObs;
+        if (this.role() === 'Nurse') return hasMeds || hasComp;
+        return hasObs || hasMeds || hasComp;
+      }
+      case 'daily_post':
+        return (
+          !this.blank(nf.postWeight) &&
+          !this.blank(nf.ufTargetVsAchieved) &&
+          !this.blank(nf.postBp) &&
+          !this.blank(nf.accessHaemostasis) &&
+          Boolean(nf.dischargeCriteria?.length && nf.dischargeCriteria.every(c => !this.blank(c.met))) &&
+          !this.blank(nf.ufDifferenceOver15)
+        );
+      default:
+        return true;
+    }
+  }
+
+  private hasAnyFieldInSection(id: WorkspaceSectionId): boolean {
+    const nf = this.nurseForm();
+    const df = this.doctorForm();
+    const tf = this.techForm();
+    switch (id) {
+      case 'cs_a1a2':
+        return [
+          nf.dialysisType,
+          nf.dialysisVintage,
+          nf.firstDialysisDate,
+          nf.referringFacility,
+          nf.primaryRenalDiagnosis,
+          nf.ckdStage,
+          nf.comorbidities,
+          nf.otherComorbidities,
+          nf.allergies,
+          nf.residualUrineOutput,
+          nf.usualDryWeight,
+          nf.mobilityFallRisk,
+          nf.painAssessment,
+          nf.nutritionConcerns,
+          nf.transplantHistory,
+          nf.pdHistory,
+          nf.clinicalPriorities,
+        ].some(v => !this.blank(v));
+      case 'cs_a3a5':
+        return (
+          [
+            nf.accessType,
+            nf.accessSide,
+            nf.anatomicalSite,
+            nf.accessLocation,
+            nf.accessCreationDate,
+            nf.lastAccessAssessmentDate,
+            nf.accessThrillBruit,
+            nf.priorAccessEvents,
+          ].some(v => !this.blank(v)) ||
+          Boolean(nf.outsideDialysis?.some(r => !this.blank(r.centre) || !this.blank(r.dates) || !this.blank(r.sessions) || !this.blank(r.access) || !this.blank(r.recordAvailable))) ||
+          Boolean(nf.exposureHistory?.some(r => !this.blank(r.dateFacility) || !this.blank(r.source))) ||
+          Boolean(df.complicationRecords?.some(r => !this.blank(r.dateAndDetails) || !this.blank(r.accessEventIntervention) || !this.blank(r.clinicianOutcome)))
+        );
+      case 'cs_a6a8':
+        return (
+          [
+            df.prescriptionFirstIssued,
+            df.reviewedDate,
+            df.frequencyDays,
+            df.nextHdDate,
+            df.modality,
+            df.membrane,
+            df.dialyserSpecification,
+            df.sessionDurationMin,
+            df.qbQd,
+            df.targetDryWeightUfPlan,
+            df.dialysateComposition,
+            df.dialysateTemperature,
+            df.anticoagulationAgentDose,
+            df.regularMedicinesDoseFrequency,
+            df.d3ReviewDate,
+            df.d3FindingsInfectionStatus,
+            df.d3SpecificInstructionNextDue,
+          ].some(v => !this.blank(v)) ||
+          Boolean(df.assignedShift?.length) ||
+          Boolean(df.prescriptionChanges?.some(r => !this.blank(r.changeDateTime) || !this.blank(r.parameter) || !this.blank(r.indication) || !this.blank(r.newOrder))) ||
+          Boolean(df.hcvChronology?.some(r => r.source !== 'LIS' && (!this.blank(r.specimenDate) || !this.blank(r.antiHcvAssayResult)))) ||
+          Object.values(df.hcvAcquisitionSummary || {}).some(v => !this.blank(v)) ||
+          Object.values(df.suspectedInfectionReferral || {}).some(v => !this.blank(v)) ||
+          Object.values(df.viralInterventions || {}).some(v => !this.blank(v)) ||
+          Object.values(df.specialInfectionControl || {}).some(v => !this.blank(v))
+        );
+      case 'cs_e1':
+        return Boolean(nf.e1Checks?.some(r => !this.blank(r.performedDate) || !this.blank(r.outcome) || !this.blank(r.signature)));
+      case 'cs_e2':
+        return Boolean(nf.attendanceDeviations?.some(r => !this.blank(r.scheduledDateTime) || !this.blank(r.attendanceSession) || !this.blank(r.reasonContacted) || !this.blank(r.medicalDecisionDate)));
+      case 'cs_e3':
+        return Boolean(nf.capaLinkage?.some(r => !this.blank(r.reference) || !this.blank(r.actionDueDate) || !this.blank(r.closureEvidence)));
+      case 'daily_pre':
+        return [
+          nf.senderName,
+          nf.senderRelation,
+          nf.senderContact,
+          nf.painScoreSiteOnset,
+          nf.fallRiskScreening,
+          nf.preDialysisAccessCheck,
+          nf.symptoms,
+          nf.allergies,
+          nf.abnormalLabs,
+          nf.currentHcv,
+          nf.currentHbv,
+          nf.precautionsAdvisoryRef,
+          nf.pendingInfectionScreen,
+          nf.nextDueDate,
+        ].some(v => !this.blank(v));
+      case 'daily_tech_equip':
+        return [
+          tf.dialysisNo,
+          tf.dialyserId,
+          tf.dialysisDuration,
+          tf.qb,
+          tf.qd,
+          tf.ufGoal,
+          tf.temp,
+          tf.dialysateK,
+          tf.dialysateNa,
+          tf.dialysateBicarbonate,
+          tf.acidConcentrateType,
+          tf.conductivity,
+          tf.heparinAgent,
+          tf.heparinOrder,
+          tf.heparinDose,
+          tf.needleGauge,
+          tf.catheter,
+        ].some(v => !this.blank(v));
+      case 'daily_preuse':
+        return Boolean(tf.preUseChecks?.some(r => !this.blank(r.result)));
+      case 'daily_intradialytic': {
+        const hasObs = Boolean(nf.intradialyticRows?.some(r => !this.blank(r.time) || !this.blank(r.bp) || !this.blank(r.pr) || !this.blank(r.rr) || !this.blank(r.spo2)));
+        const hasMeds = Boolean(nf.medicationRows?.some(r => !this.blank(r.time) || !this.blank(r.medicineDose) || !this.blank(r.routeOrderRef)));
+        const hasComp = Boolean(nf.complicationRows?.some(r => !this.blank(r.eventTime) || !this.blank(r.responseContactTime) || !this.blank(r.doctorInstructionOutcome)));
+        if (this.role() === 'Technician') return hasObs || hasComp;
+        if (this.role() === 'Nurse') return hasMeds || hasComp;
+        return hasObs || hasMeds || hasComp;
+      }
+      case 'daily_post':
+        return (
+          [
+            nf.hdFinished,
+            nf.actualDuration,
+            nf.postWeight,
+            nf.ufTargetVsAchieved,
+            nf.ufDifferenceOver15,
+            nf.postBp,
+            nf.postPr,
+            nf.postTemp,
+            nf.postRr,
+            nf.postSpo2,
+            nf.accessHaemostasis,
+            nf.complicationResolved,
+            nf.medicalReviewRequired,
+            nf.clinicallyStable,
+            nf.dischargeDecision,
+            nf.postPendingTests,
+            nf.postHcv,
+            nf.hiccFollowUpDue,
+            nf.nextHdDate,
+            nf.nextHdInstructions,
+            nf.patientAdvice,
+          ].some(v => !this.blank(v)) || Boolean(nf.dischargeCriteria?.some(c => !this.blank(c.met) || !this.blank(c.actuals)))
+        );
+      default:
+        return true;
+    }
+  }
+
+  isSequentialLocked(id: WorkspaceSectionId): boolean {
+    const r = this.role();
+    if (!r || r === 'Admin' || r === 'Quality' || r === 'Patient' || r === 'Doctor') return false;
+    if (this.isSectionFrozen(id)) return false;
+    if (!this.canEditSection(id)) return false;
+    const list = this.filteredSections();
+    const targetIdx = list.findIndex(s => s.id === id);
+    if (targetIdx <= 0) return false;
+    for (let i = 0; i < targetIdx; i++) {
+      const prev = list[i];
+      if (this.canEditSection(prev.id) && !this.isSectionComplete(prev.id)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   canEditSection(id: WorkspaceSectionId): boolean {
     const r = this.role();
     if (!r || r === 'Admin' || r === 'Patient' || r === 'Quality') return false;
+    if (id === 'cs_header' || id === 'daily_header' || id === 'daily_turnover') return false;
+    if (r === 'Doctor') return true;
+    if (this.isSectionFrozen(id)) return false;
     switch (id) {
       case 'cs_a1a2':
         return r === 'OPD' || r === 'Nurse';
-      case 'cs_a3a5':
-      case 'cs_a6a8':
-      case 'cs_e2':
-        return r === 'Doctor';
       case 'cs_e1':
       case 'cs_e3':
       case 'daily_pre':
@@ -1754,32 +2289,45 @@ export class PatientFormsWorkspaceComponent {
   }
 
   canEditIntraObservations(): boolean {
+    if (this.role() === 'Doctor') return true;
+    if (this.isSectionFrozen('daily_intradialytic')) return false;
     return this.role() === 'Technician' && this.isIntraOpen();
   }
 
   canEditMeds(): boolean {
+    if (this.role() === 'Doctor') return true;
+    if (this.isSectionFrozen('daily_intradialytic')) return false;
     return this.role() === 'Nurse' && this.isIntraOpen();
   }
 
   canEditComplications(): boolean {
+    if (this.role() === 'Doctor') return true;
+    if (this.isSectionFrozen('daily_intradialytic')) return false;
     const r = this.role();
     return (r === 'Nurse' || r === 'Technician') && this.isIntraOpen();
   }
 
-  sectionAccessKind(id: WorkspaceSectionId): 'auto' | 'editable' | 'view' | 'locked' {
+  sectionAccessKind(id: WorkspaceSectionId): 'auto' | 'completed' | 'editable' | 'seq_locked' | 'frozen' | 'view' | 'locked' {
     if (id === 'cs_header' || id === 'daily_header' || id === 'daily_turnover') return 'auto';
+    if (this.isSectionFrozen(id)) return 'frozen';
     const r = this.role();
-    if (id === 'daily_intradialytic' && (r === 'Nurse' || r === 'Technician') && !this.isIntraOpen()) {
-      return this.isFinished() ? 'view' : 'locked';
+    if (r !== 'Doctor') {
+      if (id === 'daily_intradialytic' && (r === 'Nurse' || r === 'Technician') && !this.isIntraOpen()) {
+        return this.isFinished() ? 'view' : 'locked';
+      }
+      if (id === 'daily_post' && r === 'Nurse' && !this.isFinished()) {
+        return 'locked';
+      }
     }
-    if (id === 'daily_post' && r === 'Nurse' && !this.isFinished()) {
-      return 'locked';
-    }
-    return this.canEditSection(id) ? 'editable' : 'view';
+    if (!this.canEditSection(id)) return 'view';
+    if (this.isSequentialLocked(id)) return 'seq_locked';
+    if (this.isSectionComplete(id)) return 'completed';
+    return 'editable';
   }
 
   sectionAccessIcon(id: WorkspaceSectionId): string {
     const kind = this.sectionAccessKind(id);
+    if (kind === 'completed') return 'check';
     if (kind === 'editable') return 'edit';
     if (kind === 'view') return 'eye';
     return 'lock';
@@ -1787,39 +2335,229 @@ export class PatientFormsWorkspaceComponent {
 
   sectionAccessHint(id: WorkspaceSectionId): string {
     const kind = this.sectionAccessKind(id);
+    if (kind === 'completed') return 'Completed';
     if (kind === 'editable') return 'Editable';
-    if (kind === 'view') return 'View Only';
-    if (kind === 'auto') return 'View Only';
+    if (kind === 'frozen') return 'Frozen';
+    if (kind === 'seq_locked') return 'Complete prev.';
+    if (kind === 'view' || kind === 'auto') return 'View Only';
     return id === 'daily_intradialytic' ? 'Start Dialysis' : 'Finish Dialysis';
   }
 
   sectionAccessBadge(id: WorkspaceSectionId): string {
     const kind = this.sectionAccessKind(id);
     if (kind === 'auto') return 'Auto';
+    if (kind === 'completed') return 'Completed';
     if (kind === 'editable') return 'Editable';
+    if (kind === 'frozen') return 'Form Completed & Frozen';
+    if (kind === 'seq_locked') return 'Locked · Complete Previous Section';
     if (kind === 'view') return 'View Only';
     return id === 'daily_intradialytic' ? 'Locked · Start Dialysis' : 'Locked · Finish Dialysis';
   }
 
   sectionAccessTone(id: WorkspaceSectionId): string {
     const kind = this.sectionAccessKind(id);
-    if (kind === 'editable') return 'text-emerald-700';
-    if (kind === 'locked') return 'text-amber-700';
+    if (kind === 'completed' || kind === 'editable' || kind === 'frozen') return 'text-emerald-700';
+    if (kind === 'locked' || kind === 'seq_locked') return 'text-amber-700';
     return 'text-slate-500';
   }
 
   sectionAccessPillTone(id: WorkspaceSectionId): string {
     const kind = this.sectionAccessKind(id);
+    if (kind === 'completed') return 'bg-emerald-100 text-emerald-800';
     if (kind === 'editable') return 'bg-emerald-50 text-emerald-700';
-    if (kind === 'locked') return 'bg-amber-50 text-amber-800';
+    if (kind === 'frozen') return 'bg-[#f7edf0] text-[#6B1D2F]';
+    if (kind === 'locked' || kind === 'seq_locked') return 'bg-amber-50 text-amber-800';
     return 'bg-slate-100 text-slate-600';
   }
 
   sectionAccessHeaderPillTone(id: WorkspaceSectionId): string {
     const kind = this.sectionAccessKind(id);
+    if (kind === 'completed') return 'border-emerald-300 bg-emerald-100 text-emerald-800';
     if (kind === 'editable') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-    if (kind === 'locked') return 'border-amber-200 bg-amber-50 text-amber-800';
+    if (kind === 'frozen') return 'border-[#d7bcc6] bg-[#fcf6f8] text-[#6B1D2F]';
+    if (kind === 'locked' || kind === 'seq_locked') return 'border-amber-200 bg-amber-50 text-amber-800';
     return 'border-slate-300 bg-white text-slate-600';
+  }
+
+  private activeFreezeTargetRole(): 'OPD' | 'Nurse' | 'Technician' | null {
+    const r = this.role();
+    if (r === 'OPD') return 'OPD';
+    if (r === 'Nurse') return 'Nurse';
+    if (r === 'Technician') return 'Technician';
+    return null;
+  }
+
+  activeFrozenInfo() {
+    if (this.role() === 'Doctor') return null;
+    const target = this.activeFreezeTargetRole();
+    if (!target || !this.isRoleFormFrozen(target)) return null;
+    const p = this.patient();
+    if (target === 'OPD') {
+      return {
+        label: 'OPD Form',
+        by: p.nurseForm?.opdSubmittedBy,
+        at: p.nurseForm?.opdSubmittedAt,
+        editRequest: p.nurseForm?.opdEditRequest,
+      };
+    }
+    if (target === 'Nurse') {
+      return {
+        label: 'Nursing Form',
+        by: p.nurseForm?.submittedBy,
+        at: p.nurseForm?.submittedAt,
+        editRequest: p.nurseForm?.editRequest,
+      };
+    }
+    return {
+      label: 'Technician Form',
+      by: p.technicianForm?.submittedBy,
+      at: p.technicianForm?.submittedAt,
+      editRequest: p.technicianForm?.editRequest,
+    };
+  }
+
+  formatFreezeTime(iso: string): string {
+    return formatDateTimeDDMMYYYY(iso, true);
+  }
+
+  private requiredSectionsForRoleForm(target: 'OPD' | 'Nurse' | 'Doctor' | 'Technician'): WorkspaceSectionId[] {
+    if (target === 'OPD') return ['cs_a1a2'];
+    if (target === 'Doctor') return ['cs_a3a5', 'cs_a6a8', 'cs_e2'];
+    if (target === 'Technician') {
+      return this.isIntraOpen() || this.isFinished()
+        ? ['daily_tech_equip', 'daily_preuse', 'daily_intradialytic']
+        : ['daily_tech_equip', 'daily_preuse'];
+    }
+    const nurseSecs: WorkspaceSectionId[] = ['cs_a1a2', 'cs_e1', 'cs_e3', 'daily_pre'];
+    if (this.isIntraOpen()) nurseSecs.push('daily_intradialytic');
+    if (this.isFinished()) nurseSecs.push('daily_post');
+    return nurseSecs;
+  }
+
+  canShowDoctorSubmitButton(): boolean {
+    return this.role() === 'Doctor' && !this.hasNextSection() && this.activeSection() === 'cs_e2';
+  }
+
+  canSubmitDoctorForm(): boolean {
+    if (this.role() !== 'Doctor') return false;
+    return this.requiredSectionsForRoleForm('Doctor').every(id => this.isSectionComplete(id));
+  }
+
+  submitDoctorFormComplete(): void {
+    if (!this.canSubmitDoctorForm()) {
+      this.saveError.set('Complete all Doctor sections (A3–A5, A6–A8 & D3, E2) before submitting.');
+      return;
+    }
+    const actor = this.state.actorDisplay('Doctor');
+    const now = new Date().toISOString();
+    const baseNurse = createDefaultNurseForm(this.patient());
+    const draftNurse = this.nurseForm();
+    const nextNurse: NurseFormData = {
+      ...baseNurse,
+      outsideDialysis: draftNurse.outsideDialysis,
+      exposureHistory: draftNurse.exposureHistory,
+      accessType: draftNurse.accessType,
+      accessSide: draftNurse.accessSide,
+      anatomicalSite: draftNurse.anatomicalSite,
+      accessLocation: draftNurse.accessLocation,
+      accessCreationDate: draftNurse.accessCreationDate,
+      lastAccessAssessmentDate: draftNurse.lastAccessAssessmentDate,
+      accessThrillBruit: draftNurse.accessThrillBruit,
+      priorAccessEvents: draftNurse.priorAccessEvents,
+      attendanceDeviations: draftNurse.attendanceDeviations,
+      a3a5UpdatedBy: baseNurse.a3a5UpdatedBy || actor,
+      a3a5UpdatedAt: baseNurse.a3a5UpdatedAt || now,
+      e2UpdatedBy: actor,
+      e2UpdatedAt: now,
+    };
+    const nextDoc: DoctorFormData = {
+      ...this.doctorForm(),
+      status: 'submitted',
+      submittedBy: actor,
+      submittedAt: now,
+      doctorUpdatedBy: actor,
+      doctorUpdatedAt: now,
+    };
+    this.state.saveUnifiedFormPatch(
+      this.patient(),
+      {
+        nurseForm: nextNurse,
+        doctorForm: nextDoc,
+        ...(nextNurse.accessLocation?.trim() ? { accessLocation: nextNurse.accessLocation.trim() } : {}),
+      },
+      'Doctor Clinical Sections'
+    );
+    this.saveError.set('');
+    this.saveMessage.set(`Doctor clinical sections submitted by ${actor}. All sections remain editable for Doctor.`);
+  }
+
+  private isRoleFreezeMilestoneReached(target: 'OPD' | 'Nurse' | 'Technician'): boolean {
+    if (target === 'OPD') return true;
+    if (target === 'Technician') return this.isIntraOpen() || this.isFinished();
+    return this.isFinished();
+  }
+
+  canFreezeRoleForm(): boolean {
+    const target = this.activeFreezeTargetRole();
+    if (!target || this.isRoleFormFrozen(target)) return false;
+    if (!this.isRoleFreezeMilestoneReached(target)) return false;
+    return this.requiredSectionsForRoleForm(target).every(id => this.isSectionComplete(id));
+  }
+
+  canShowFreezeButton(): boolean {
+    const target = this.activeFreezeTargetRole();
+    if (!target || this.isRoleFormFrozen(target)) return false;
+    if (!this.isRoleFreezeMilestoneReached(target)) return false;
+    return !this.hasNextSection() || this.canFreezeRoleForm();
+  }
+
+  freezeCurrentRoleForm(): void {
+    const target = this.activeFreezeTargetRole();
+    if (!target || this.isRoleFormFrozen(target)) return;
+    if (!this.canFreezeRoleForm()) {
+      this.saveError.set('Complete all sections assigned to this form before submitting.');
+      return;
+    }
+    const actor = this.state.actorDisplay((this.role() || target) as Role);
+    const now = new Date().toISOString();
+    const nf = { ...this.nurseForm() };
+    const tf = { ...this.techForm() };
+    if (target === 'OPD' || target === 'Nurse') {
+      if (!nf.a1a2UpdatedBy) { nf.a1a2UpdatedBy = actor; nf.a1a2UpdatedAt = now; }
+    }
+    if (target === 'Nurse') {
+      if (!nf.e1UpdatedBy) { nf.e1UpdatedBy = actor; nf.e1UpdatedAt = now; }
+      if (!nf.e3UpdatedBy) { nf.e3UpdatedBy = actor; nf.e3UpdatedAt = now; }
+      if (!nf.preDialysisUpdatedBy) { nf.preDialysisUpdatedBy = actor; nf.preDialysisUpdatedAt = now; }
+      if (!nf.postDialysisUpdatedBy && this.isFinished()) { nf.postDialysisUpdatedBy = actor; nf.postDialysisUpdatedAt = now; }
+    }
+    if (target === 'Technician') {
+      if (!tf.equipmentUpdatedBy) { tf.equipmentUpdatedBy = actor; tf.equipmentUpdatedAt = now; }
+      if (!tf.preUseUpdatedBy) { tf.preUseUpdatedBy = actor; tf.preUseUpdatedAt = now; }
+      if (!nf.intradialyticUpdatedBy && nf.intradialyticRows?.some(r => !this.blank(r.time) && !this.blank(r.bp))) {
+        nf.intradialyticUpdatedBy = actor;
+        nf.intradialyticUpdatedAt = now;
+      }
+    }
+    this.state.freezeWorkspaceForm(this.patient(), target, {
+      nurseForm: nf,
+      doctorForm: this.doctorForm(),
+      technicianForm: tf,
+    });
+    this.saveError.set('');
+    this.saveMessage.set(`${target} form completed and frozen. Use Request Edit if revisions are needed.`);
+  }
+
+  submitEditRequest(): void {
+    if (this.role() === 'Doctor') return;
+    const target = this.activeFreezeTargetRole();
+    const reason = this.editRequestReason().trim();
+    if (!target || !reason) return;
+    this.state.requestWorkspaceFormEdit(this.patient(), target, reason);
+    this.editRequestOpen.set(false);
+    this.editRequestReason.set('');
+    this.saveError.set('');
+    this.saveMessage.set(`Edit request submitted for ${target} form.`);
   }
 
   patchNurse<K extends keyof NurseFormData>(key: K, value: NurseFormData[K]): void {
@@ -1936,15 +2674,46 @@ export class PatientFormsWorkspaceComponent {
     }));
   }
 
+  private maybeAutoFreezeAfterSave(savedRecord: ClinicalRecord): boolean {
+    const target = this.activeFreezeTargetRole();
+    if (!target || this.isRoleFormFrozen(target)) return false;
+    if (!this.canFreezeRoleForm()) return false;
+    const readyToAutoFreeze =
+      target === 'OPD' ||
+      (target === 'Technician' && (this.isIntraOpen() || this.isFinished())) ||
+      (target === 'Nurse' && this.isFinished());
+    if (!readyToAutoFreeze) return false;
+    this.state.freezeWorkspaceForm(savedRecord, target, {
+      nurseForm: savedRecord.nurseForm,
+      doctorForm: savedRecord.doctorForm,
+      technicianForm: savedRecord.technicianForm,
+    });
+    return true;
+  }
+
   saveCaseSheetNurseSlice(label: string, tag: 'a1a2' | 'e1' | 'e2' | 'e3' | 'preDialysis' | 'intradialytic' | 'postDialysis'): void {
+    const secMap: Record<typeof tag, WorkspaceSectionId> = {
+      a1a2: 'cs_a1a2',
+      e1: 'cs_e1',
+      e2: 'cs_e2',
+      e3: 'cs_e3',
+      preDialysis: 'daily_pre',
+      intradialytic: 'daily_intradialytic',
+      postDialysis: 'daily_post',
+    };
+    const secId = secMap[tag];
     const r = this.role();
-    if (tag === 'a1a2' && !this.canEditSection('cs_a1a2')) return;
-    if (tag === 'e1' && !this.canEditSection('cs_e1')) return;
-    if (tag === 'e2' && !this.canEditSection('cs_e2')) return;
-    if (tag === 'e3' && !this.canEditSection('cs_e3')) return;
-    if (tag === 'preDialysis' && !this.canEditSection('daily_pre')) return;
-    if (tag === 'postDialysis' && !this.canEditSection('daily_post')) return;
-    if (tag === 'intradialytic' && !this.canEditIntraObservations() && !this.canEditMeds() && !this.canEditComplications()) return;
+    if (tag === 'intradialytic') {
+      if (!this.canEditIntraObservations() && !this.canEditMeds() && !this.canEditComplications()) return;
+    } else if (!this.canEditSection(secId)) {
+      return;
+    }
+
+    if (!this.hasAnyFieldInSection(secId)) {
+      this.saveMessage.set('');
+      this.saveError.set(`Please fill the fields in ${label} before saving.`);
+      return;
+    }
 
     const actor = this.state.actorDisplay((r || null) as Role | null);
     const now = new Date().toISOString();
@@ -1955,20 +2724,29 @@ export class PatientFormsWorkspaceComponent {
 
     let mergedNurse: NurseFormData = { ...base };
     if (tag === 'intradialytic') {
+      const hasObs = Boolean(draft.intradialyticRows?.some(row => !this.blank(row.time) || !this.blank(row.bp) || !this.blank(row.pr) || !this.blank(row.rr) || !this.blank(row.spo2)));
+      const hasMeds = Boolean(draft.medicationRows?.some(row => !this.blank(row.time) || !this.blank(row.medicineDose) || !this.blank(row.routeOrderRef)));
+      const hasComp = Boolean(draft.complicationRows?.some(row => !this.blank(row.eventTime) || !this.blank(row.responseContactTime) || !this.blank(row.doctorInstructionOutcome)));
       if (this.canEditIntraObservations()) {
         mergedNurse.intradialyticRows = draft.intradialyticRows;
-        mergedNurse.intradialyticUpdatedBy = actor;
-        mergedNurse.intradialyticUpdatedAt = now;
+        if (hasObs) {
+          mergedNurse.intradialyticUpdatedBy = actor;
+          mergedNurse.intradialyticUpdatedAt = now;
+        }
       }
       if (this.canEditMeds()) {
         mergedNurse.medicationRows = draft.medicationRows;
-        mergedNurse.medicationsUpdatedBy = actor;
-        mergedNurse.medicationsUpdatedAt = now;
+        if (hasMeds) {
+          mergedNurse.medicationsUpdatedBy = actor;
+          mergedNurse.medicationsUpdatedAt = now;
+        }
       }
       if (this.canEditComplications()) {
         mergedNurse.complicationRows = draft.complicationRows;
-        mergedNurse.complicationsUpdatedBy = actor;
-        mergedNurse.complicationsUpdatedAt = now;
+        if (hasComp) {
+          mergedNurse.complicationsUpdatedBy = actor;
+          mergedNurse.complicationsUpdatedAt = now;
+        }
       }
     } else if (tag === 'a1a2') {
       mergedNurse = {
@@ -1994,8 +2772,60 @@ export class PatientFormsWorkspaceComponent {
         [stampKey]: actor,
         [timeKey]: now,
       };
+    } else if (tag === 'e1') {
+      mergedNurse = { ...base, e1Checks: draft.e1Checks, [stampKey]: actor, [timeKey]: now };
     } else if (tag === 'e2') {
       mergedNurse = { ...base, attendanceDeviations: draft.attendanceDeviations, [stampKey]: actor, [timeKey]: now };
+    } else if (tag === 'e3') {
+      mergedNurse = { ...base, capaLinkage: draft.capaLinkage, [stampKey]: actor, [timeKey]: now };
+    } else if (tag === 'preDialysis') {
+      mergedNurse = {
+        ...base,
+        senderName: draft.senderName,
+        senderRelation: draft.senderRelation,
+        senderContact: draft.senderContact,
+        painScoreSiteOnset: draft.painScoreSiteOnset,
+        fallRiskScreening: draft.fallRiskScreening,
+        preDialysisAccessCheck: draft.preDialysisAccessCheck,
+        symptoms: draft.symptoms,
+        allergies: draft.allergies,
+        abnormalLabs: draft.abnormalLabs,
+        currentHcv: draft.currentHcv,
+        currentHbv: draft.currentHbv,
+        precautionsAdvisoryRef: draft.precautionsAdvisoryRef,
+        pendingInfectionScreen: draft.pendingInfectionScreen,
+        nextDueDate: draft.nextDueDate,
+        [stampKey]: actor,
+        [timeKey]: now,
+      };
+    } else if (tag === 'postDialysis') {
+      mergedNurse = {
+        ...base,
+        hdFinished: draft.hdFinished,
+        actualDuration: draft.actualDuration,
+        postWeight: draft.postWeight,
+        ufTargetVsAchieved: draft.ufTargetVsAchieved,
+        ufDifferenceOver15: draft.ufDifferenceOver15,
+        postBp: draft.postBp,
+        postPr: draft.postPr,
+        postTemp: draft.postTemp,
+        postRr: draft.postRr,
+        postSpo2: draft.postSpo2,
+        accessHaemostasis: draft.accessHaemostasis,
+        complicationResolved: draft.complicationResolved,
+        medicalReviewRequired: draft.medicalReviewRequired,
+        clinicallyStable: draft.clinicallyStable,
+        dischargeDecision: draft.dischargeDecision,
+        postPendingTests: draft.postPendingTests,
+        postHcv: draft.postHcv,
+        hiccFollowUpDue: draft.hiccFollowUpDue,
+        nextHdDate: draft.nextHdDate,
+        nextHdInstructions: draft.nextHdInstructions,
+        patientAdvice: draft.patientAdvice,
+        dischargeCriteria: draft.dischargeCriteria,
+        [stampKey]: actor,
+        [timeKey]: now,
+      };
     } else {
       mergedNurse = { ...draft, [stampKey]: actor, [timeKey]: now };
     }
@@ -2004,12 +2834,21 @@ export class PatientFormsWorkspaceComponent {
       tag === 'e1' && mergedNurse.e1Checks
         ? { ...this.techForm(), itemChecks: mergedNurse.e1Checks.map(row => ({ ...row })) }
         : undefined;
-    this.state.saveUnifiedFormPatch(this.patient(), { nurseForm: mergedNurse, ...(nextTech ? { technicianForm: nextTech } : {}) }, label);
-    this.saveMessage.set(`${label} saved by ${actor}.`);
+    const saved = this.state.saveUnifiedFormPatch(this.patient(), { nurseForm: mergedNurse, ...(nextTech ? { technicianForm: nextTech } : {}) }, label);
+    this.saveError.set('');
+    const frozen = this.maybeAutoFreezeAfterSave(saved);
+    this.saveMessage.set(
+      frozen ? `${label} saved and form completed & frozen by ${actor}.` : `${label} saved by ${actor}.`
+    );
   }
 
   saveA3A5DoctorOnly(): void {
     if (!this.canEditSection('cs_a3a5')) return;
+    if (!this.hasAnyFieldInSection('cs_a3a5')) {
+      this.saveMessage.set('');
+      this.saveError.set('Please fill the A3–A5 & Vascular Access fields before saving.');
+      return;
+    }
     const actor = this.state.actorDisplay((this.role() || null) as Role | null);
     const now = new Date().toISOString();
     const base = createDefaultNurseForm(this.patient());
@@ -2030,43 +2869,68 @@ export class PatientFormsWorkspaceComponent {
       a3a5UpdatedAt: now,
     };
     const nextDoc: DoctorFormData = {
-      ...createDefaultDoctorForm(this.patient()),
+      ...this.doctorForm(),
       complicationRecords: this.doctorForm().complicationRecords,
     };
-    this.state.saveUnifiedFormPatch(
+    const trimmedLoc = nextNurse.accessLocation?.trim();
+    const saved = this.state.saveUnifiedFormPatch(
       this.patient(),
       {
         nurseForm: nextNurse,
         doctorForm: nextDoc,
-        accessLocation: nextNurse.accessLocation?.trim(),
+        ...(trimmedLoc ? { accessLocation: trimmedLoc } : {}),
       },
       'A3–A5 Dialysis History & Vascular Access'
     );
-    this.saveMessage.set(`A3–A5 & Vascular Access saved by ${actor}.`);
+    this.saveError.set('');
+    const frozen = this.maybeAutoFreezeAfterSave(saved);
+    this.saveMessage.set(
+      frozen ? `A3–A5 & Vascular Access saved and form frozen by ${actor}.` : `A3–A5 & Vascular Access saved by ${actor}.`
+    );
   }
 
   saveDoctorSections(label: string): void {
     if (!this.canEditSection('cs_a6a8')) return;
+    if (!this.hasAnyFieldInSection('cs_a6a8')) {
+      this.saveMessage.set('');
+      this.saveError.set('Please fill the prescription & protocol fields before saving.');
+      return;
+    }
     const actor = this.state.actorDisplay((this.role() || null) as Role | null);
-    this.state.saveUnifiedFormPatch(this.patient(), { doctorForm: this.doctorForm() }, label);
-    this.saveMessage.set(`${label} saved by ${actor}.`);
+    const saved = this.state.saveUnifiedFormPatch(this.patient(), { doctorForm: this.doctorForm() }, label);
+    this.saveError.set('');
+    const frozen = this.maybeAutoFreezeAfterSave(saved);
+    this.saveMessage.set(
+      frozen ? `${label} saved and form frozen by ${actor}.` : `${label} saved by ${actor}.`
+    );
   }
 
   saveTechSection(label: string): void {
     const isPreUse = label.toLowerCase().includes('pre-use');
-    if (!this.canEditSection(isPreUse ? 'daily_preuse' : 'daily_tech_equip')) return;
+    const secId: WorkspaceSectionId = isPreUse ? 'daily_preuse' : 'daily_tech_equip';
+    if (!this.canEditSection(secId)) return;
+    if (!this.hasAnyFieldInSection(secId)) {
+      this.saveMessage.set('');
+      this.saveError.set(`Please fill ${label} before saving.`);
+      return;
+    }
     const actor = this.state.actorDisplay((this.role() || null) as Role | null);
     const now = new Date().toISOString();
+    const curr = this.techForm();
     const nextTech: TechnicianFormData = {
-      ...this.techForm(),
-      submittedBy: actor,
+      ...curr,
+      submittedBy: curr.submittedBy || actor,
       ...(isPreUse
         ? { preUseUpdatedBy: actor, preUseUpdatedAt: now }
         : { equipmentUpdatedBy: actor, equipmentUpdatedAt: now }),
     };
     this.techForm.set(nextTech);
-    this.state.saveUnifiedFormPatch(this.patient(), { technicianForm: nextTech }, label);
-    this.saveMessage.set(`${label} saved by ${actor}.`);
+    const saved = this.state.saveUnifiedFormPatch(this.patient(), { technicianForm: nextTech }, label);
+    this.saveError.set('');
+    const frozen = this.maybeAutoFreezeAfterSave(saved);
+    this.saveMessage.set(
+      frozen ? `${label} saved and Technician form frozen by ${actor}.` : `${label} saved by ${actor}.`
+    );
   }
 
   exportCaseSheetPdf(): void {

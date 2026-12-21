@@ -1257,7 +1257,7 @@ function buildInitialDoctorForm(
             <div class="flex flex-wrap justify-end gap-2">
               <button type="button" [class]="btnCls" (click)="confirmSubmitOpen.set(false)">Cancel</button>
               <button type="button" [class]="greenCls" (click)="submitAndFreeze()">
-                <app-icon name="lock" className="h-4 w-4" />Confirm Submit
+                <app-icon name="lock" className="h-4 w-4" />Submit
               </button>
             </div>
           </div>

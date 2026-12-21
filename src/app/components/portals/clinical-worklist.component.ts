@@ -33,6 +33,7 @@ import { ClinicalStatusComponent } from '../shared/badge.component';
 import { CaseSheetA1A2FieldsComponent, createDefaultNurseForm } from '../shared/case-sheet-a1a2-fields.component';
 import { CleanSchedulingCalendarComponent } from '../shared/clean-scheduling-calendar.component';
 import { IconComponent } from '../shared/icon.component';
+import { SearchExpandComponent } from '../shared/search-expand.component';
 import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
 
 @Component({
@@ -171,7 +172,7 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
         }
 
         <button type="submit" [disabled]="submitting() || !fetchedPatient() || (isEmergency() && (!slot().date || !slot().machine))" [class]="primaryCls">
-          {{ isEmergency() ? 'Confirm Emergency Booking' : 'Submit for Doctor Consultation' }}
+          {{ isEmergency() ? 'Book' : 'Submit' }}
           <app-icon name="arrow" />
         </button>
       </form>
@@ -260,7 +261,7 @@ export class ClinicalIntakeComponent {
       ...CLINICAL_SEEDS[0],
       id: dId,
       uhid: dId,
-      name: `Demo Patient · ${dId}`,
+      name: 'Demo Patient',
       age: 45,
       sex: 'F',
       blood: 'O+',
@@ -369,14 +370,39 @@ export class ClinicalIntakeComponent {
       }
       const now = new Date().toISOString();
       const opdForm = this.isOpdPathway() ? this.opdA1A2() : null;
+      const opdTouched = Boolean(
+        opdForm &&
+          [
+            opdForm.dialysisType,
+            opdForm.dialysisVintage,
+            opdForm.firstDialysisDate,
+            opdForm.referringFacility,
+            opdForm.primaryRenalDiagnosis,
+            opdForm.ckdStage,
+            opdForm.comorbidities,
+            opdForm.otherComorbidities,
+            opdForm.allergies,
+            opdForm.residualUrineOutput,
+            opdForm.mobilityFallRisk,
+            opdForm.painAssessment,
+            opdForm.nutritionConcerns,
+            opdForm.transplantHistory,
+            opdForm.pdHistory,
+            opdForm.clinicalPriorities,
+          ].some(v => Boolean(v && v.trim()))
+      );
       const savedNurseForm: NurseFormData | undefined = opdForm
         ? {
             ...opdForm,
             senderName: opdForm.senderName?.trim() || cleanAttenderName,
             senderContact: opdForm.senderContact?.trim() || cleanAttenderMobile,
-            lastSavedAt: now,
-            a1a2UpdatedBy: this.state.actorDisplay('OPD'),
-            a1a2UpdatedAt: now,
+            ...(opdTouched
+              ? {
+                  lastSavedAt: now,
+                  a1a2UpdatedBy: this.state.actorDisplay('OPD'),
+                  a1a2UpdatedAt: now,
+                }
+              : {}),
           }
         : patient.nurseForm;
 
@@ -526,12 +552,12 @@ export class ClinicalIntakeComponent {
               >
                 <a
                   [href]="'#patient-' + p.id"
-                  [attr.aria-label]="'View ' + p.name + ', ' + p.id"
+                  [attr.aria-label]="'View ' + p.name + ', ' + (p.uhid || p.id)"
                   (click)="$event.preventDefault(); $event.stopPropagation(); openPatient.emit(p.id)"
-                  class="inline-flex min-h-11 flex-col items-center justify-center gap-1 rounded text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 hover:decoration-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
+                  class="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 hover:decoration-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
                 >
-                  <span class="font-mono">{{ p.id }}</span>
                   <span class="font-semibold">{{ p.name }}</span>
+                  <span class="font-mono text-xs text-[#6B1D2F]/90">{{ p.uhid || p.id }}</span>
                 </a>
                 @if (isEmergency(p)) {
                   <div class="mt-1.5 flex justify-center">
@@ -612,7 +638,7 @@ export class OpdActionTableComponent {
 
   readonly headers = computed(() => {
     const cols = [
-      'UHID / NAME',
+      'PATIENT NAME / UHID',
       'AGE / GENDER',
       'PHONE NUMBER',
       'ATTENDER NAME / NO.',
@@ -647,15 +673,17 @@ interface StatusGroupTileDef {
 }
 
 const COMBINED_STATUS_GROUPS: StatusGroupTileDef[] = [
-  { key: 'Scheduled/Pending Schedule', label: 'Scheduled / Pending Schedule', statuses: ['Scheduled', 'Pending Schedule'], icon: 'calendar', tone: 'text-blue-700' },
+  { key: 'Scheduled', label: 'Scheduled', statuses: ['Scheduled'], icon: 'calendar', tone: 'text-blue-700' },
+  { key: 'Pending Schedule', label: 'Pending Schedule', statuses: ['Pending Schedule'], icon: 'clock', tone: 'text-purple-700' },
   { key: 'In Session', label: 'In Session', statuses: ['In Session'], icon: 'machine', tone: 'text-indigo-700' },
-  { key: 'Reports Uploaded/Awaiting Reports', label: 'Reports Uploaded / Awaiting Reports', statuses: ['Reports Uploaded', 'Awaiting Reports'], icon: 'check', tone: 'text-emerald-700' },
+  { key: 'Reports Uploaded', label: 'Reports Uploaded', statuses: ['Reports Uploaded'], icon: 'check', tone: 'text-emerald-700' },
+  { key: 'Awaiting Reports', label: 'Awaiting Reports', statuses: ['Awaiting Reports'], icon: 'shield', tone: 'text-red-700' },
   { key: 'New Consultation', label: 'New Consultation', statuses: ['New Consultation'], icon: 'log', tone: 'text-amber-700' },
   { key: 'Completed', label: 'Completed', statuses: ['Completed'], icon: 'check', tone: 'text-slate-700' },
 ];
 
 const ALL_PATIENT_TILE_GROUPS = COMBINED_STATUS_GROUPS.filter(g =>
-  ['Scheduled/Pending Schedule', 'Reports Uploaded/Awaiting Reports', 'New Consultation'].includes(g.key)
+  ['Scheduled', 'Pending Schedule', 'Reports Uploaded', 'Awaiting Reports', 'New Consultation'].includes(g.key)
 );
 
 function buildGroupTiles(
@@ -702,25 +730,23 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
     } @else {
       <div class="space-y-5">
         @if (!directory()) {
-          <div [class]="'grid gap-3 ' + (isNurse() ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-3')">
+          <div [class]="'grid gap-3 ' + (isNurse() ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4')">
             @for (st of stats(); track st.label) {
               <button
                 type="button"
-                [disabled]="!isNurse()"
-                [attr.aria-pressed]="isNurse() ? filter() === st.label : null"
-                (click)="filter.set(st.label)"
+                [attr.aria-pressed]="activeStatLabel() === st.label"
+                (click)="onStatClick(st.label)"
                 [class]="
                   panelCls +
-                  ' min-h-32 p-5 text-left enabled:hover:-translate-y-0.5 enabled:hover:border-[#d7bcc6] enabled:hover:shadow-elevated motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] ' +
-                  (isNurse() ? 'cursor-pointer ' : '') +
-                  (isNurse() && filter() === st.label ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : '')
+                  ' flex min-h-24 cursor-pointer flex-col justify-between gap-2 p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#d7bcc6] hover:shadow-elevated motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] ' +
+                  (activeStatLabel() === st.label ? 'border-[#6B1D2F] bg-[#fcf6f8] ring-1 ring-[#6B1D2F]' : '')
                 "
               >
-                <span class="flex items-center justify-between gap-3">
-                  <span class="text-sm font-medium text-slate-600">{{ st.label }}</span>
-                  <app-icon [name]="st.icon" className="h-5 w-5 text-[#6B1D2F]" />
+                <span class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium leading-4 text-slate-600">{{ st.label }}</span>
+                  <app-icon [name]="st.icon" className="h-4 w-4 shrink-0 text-[#6B1D2F]" />
                 </span>
-                <strong class="mt-3 block text-3xl">{{ st.count }}</strong>
+                <strong class="block text-2xl font-semibold text-slate-900">{{ st.count }}</strong>
               </button>
             }
           </div>
@@ -732,10 +758,10 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
           </h2>
           @if (isNurse()) {
             <button type="button" [class]="btnCls" (click)="state.openQueries()">
-              <app-icon name="log" className="h-4 w-4" />Send Query
+              <app-icon name="log" className="h-4 w-4" />Query
             </button>
             <button type="button" [class]="primaryCls" (click)="createBooking.emit()">
-              <app-icon name="plus" />Create New Booking
+              <app-icon name="plus" />New Booking
             </button>
           }
         </div>
@@ -815,7 +841,7 @@ export class ClinicalWorklistComponent {
   readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
   readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly doctorHeaders = [
-    'PATIENT NAME AND ID',
+    'PATIENT NAME / UHID',
     'AGE / SEX',
     'PRESCRIBED REPORTS',
     'SUBMITTED REPORTS',
@@ -840,34 +866,46 @@ export class ClinicalWorklistComponent {
     )
   );
 
+  readonly doctorFilter = signal('Total Assigned');
+
+  activeStatLabel = () => (this.isNurse() ? this.filter() : this.doctorFilter());
+
+  onStatClick(label: string): void {
+    if (this.isNurse()) {
+      this.filter.update(curr => (curr === label && label !== 'All Actions' ? 'All Actions' : label));
+    } else {
+      this.doctorFilter.update(curr => (curr === label && label !== 'Total Assigned' ? 'Total Assigned' : label));
+    }
+  }
+
   visible = computed(() => {
     if (this.directory()) return this.state.clinicalRecords();
     if (this.isNurse()) {
       const f = this.filter();
-      if (f === 'All Actions' || f === 'Pending Schedule / Awaiting Reports') {
+      if (f === 'All Actions') {
         return this.actionRows();
       }
       return this.actionRows().filter(p => p.status === f);
     }
-    return this.doctorRows();
+    const df = this.doctorFilter();
+    if (df === 'Total Assigned') return this.doctorRows();
+    return this.doctorRows().filter(p => p.status === df);
   });
 
-  stats = computed<{ label: string; count: string | number; icon: string }[]>(() => {
+  stats = computed<{ label: string; count: number; icon: string }[]>(() => {
     if (this.isNurse()) {
       const rows = this.actionRows();
-      const pending = rows.filter(p => p.status === 'Pending Schedule').length;
-      const awaiting = rows.filter(p => p.status === 'Awaiting Reports').length;
       return [
         { label: 'All Actions', count: rows.length, icon: 'log' },
-        { label: 'Pending Schedule / Awaiting Reports', count: `${pending}/${awaiting}`, icon: 'calendar' },
+        { label: 'Pending Schedule', count: rows.filter(p => p.status === 'Pending Schedule').length, icon: 'calendar' },
+        { label: 'Awaiting Reports', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'shield' },
       ];
     }
     const rows = this.doctorRows();
-    const uploaded = rows.filter(p => p.status === 'Reports Uploaded').length;
-    const awaiting = rows.filter(p => p.status === 'Awaiting Reports').length;
     return [
       { label: 'Total Assigned', count: rows.length, icon: 'users' },
-      { label: 'Reports Uploaded / Awaiting Reports', count: `${uploaded}/${awaiting}`, icon: 'upload' },
+      { label: 'Reports Uploaded', count: rows.filter(p => p.status === 'Reports Uploaded').length, icon: 'upload' },
+      { label: 'Awaiting Reports', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'clock' },
       { label: 'New Consultation', count: rows.filter(p => p.status === 'New Consultation').length, icon: 'heart' },
     ];
   });
@@ -882,7 +920,7 @@ export class ClinicalWorklistComponent {
 @Component({
   selector: 'app-nurse-all-patients',
   standalone: true,
-  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -896,7 +934,7 @@ export class ClinicalWorklistComponent {
       />
     } @else {
       <div class="space-y-4">
-        <div aria-label="Patient status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div aria-label="Patient status summaries" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           @for (item of tileSummaries(); track item.key) {
             <button
               type="button"
@@ -904,17 +942,17 @@ export class ClinicalWorklistComponent {
               (click)="toggleFilter(item.key)"
               [class]="
                 panelCls +
-                ' flex min-h-32 flex-col justify-between gap-4 p-4 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
-                (statusFilter() === item.key ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : '')
+                ' flex min-h-24 flex-col justify-between gap-2 p-3.5 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                (statusFilter() === item.key ? 'border-[#6B1D2F] bg-[#fcf6f8] ring-1 ring-[#6B1D2F]' : '')
               "
             >
               <span class="flex justify-between gap-2">
-                <span class="text-sm font-medium text-slate-600">{{ item.label }}</span>
-                <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + item.tone">
-                  <app-icon [name]="item.icon" className="h-4 w-4" />
+                <span class="text-xs font-medium leading-4 text-slate-600">{{ item.label }}</span>
+                <span [class]="'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + item.tone">
+                  <app-icon [name]="item.icon" className="h-3.5 w-3.5" />
                 </span>
               </span>
-              <span class="text-2xl font-semibold">{{ item.count }}</span>
+              <span class="text-2xl font-semibold text-slate-900">{{ item.count }}</span>
             </button>
           }
         </div>
@@ -922,13 +960,13 @@ export class ClinicalWorklistComponent {
         <section [class]="panelCls + ' overflow-hidden'">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
             <h2 class="font-semibold">Complete patient &amp; dialysis register</h2>
-            <div class="flex flex-wrap gap-2">
-              <input
-                aria-label="Search all patients"
+            <div class="flex flex-wrap items-center gap-2">
+              <app-search-expand
+                ariaLabel="Search all patients"
                 placeholder="Search patient name or ID..."
-                [class]="inputCls + ' md:w-64'"
-                [ngModel]="query()"
-                (ngModelChange)="query.set($event)"
+                expandedClass="w-56 sm:w-64"
+                [value]="query()"
+                (valueChange)="query.set($event)"
               />
               <select
                 aria-label="Filter patients by status"
@@ -937,11 +975,10 @@ export class ClinicalWorklistComponent {
                 (ngModelChange)="statusFilter.set($event)"
               >
                 <option value="All">All statuses</option>
-                <option value="Scheduled/Pending Schedule">Scheduled / Pending Schedule</option>
-                <option value="Reports Uploaded/Awaiting Reports">Reports Uploaded / Awaiting Reports</option>
                 @for (item of summaries; track item.status) {
                   <option [value]="item.status">{{ item.status }}</option>
                 }
+                <option value="In Session">In Session</option>
                 <option value="Completed">Completed</option>
               </select>
             </div>
@@ -994,7 +1031,10 @@ export class NurseAllPatientsComponent {
       .filter(p => matchesStatusGroup(p, f, ALL_PATIENT_TILE_GROUPS) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q));
   });
 
-  detailRole = () => (this.state.role() === 'Nurse' ? 'Nurse' : 'OPD');
+  detailRole = (): 'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Quality' => {
+    const r = this.state.role();
+    return r && r !== 'Patient' ? r : 'OPD';
+  };
 
   toggleFilter(status: string): void {
     this.statusFilter.update(curr => (curr === status ? 'All' : status));
@@ -1004,7 +1044,7 @@ export class NurseAllPatientsComponent {
 @Component({
   selector: 'app-nurse-patient-queue',
   standalone: true,
-  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -1018,7 +1058,7 @@ export class NurseAllPatientsComponent {
       />
     } @else {
       <div class="space-y-4">
-        <div aria-label="Pending form status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div aria-label="Pending form status summaries" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
           @for (tile of statusTiles(); track tile.key) {
             <button
               type="button"
@@ -1026,17 +1066,17 @@ export class NurseAllPatientsComponent {
               (click)="toggleStatusFilter(tile.key)"
               [class]="
                 panelCls +
-                ' flex min-h-28 flex-col justify-between gap-3 p-4 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                ' flex min-h-24 flex-col justify-between gap-2 p-3.5 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
                 (statusFilter() === tile.key ? 'border-[#6B1D2F] bg-[#fcf6f8] ring-1 ring-[#6B1D2F]' : '')
               "
             >
               <span class="flex justify-between gap-2">
-                <span class="text-sm font-medium text-slate-600">{{ tile.label }}</span>
-                <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
-                  <app-icon [name]="tile.icon" className="h-4 w-4" />
+                <span class="text-xs font-medium leading-4 text-slate-600">{{ tile.label }}</span>
+                <span [class]="'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
+                  <app-icon [name]="tile.icon" className="h-3.5 w-3.5" />
                 </span>
               </span>
-              <span class="text-2xl font-semibold">{{ tile.count }}</span>
+              <span class="text-2xl font-semibold text-slate-900">{{ tile.count }}</span>
             </button>
           }
         </div>
@@ -1049,13 +1089,13 @@ export class NurseAllPatientsComponent {
                 {{ visible().length }} {{ visible().length === 1 ? 'patient' : 'patients' }}
               </span>
             </div>
-            <div class="flex flex-wrap gap-2">
-              <input
-                aria-label="Search nurse patient queue"
+            <div class="flex flex-wrap items-center gap-2">
+              <app-search-expand
+                ariaLabel="Search nurse patient queue"
                 placeholder="Search patient name or ID..."
-                [class]="inputCls + ' md:w-64'"
-                [ngModel]="query()"
-                (ngModelChange)="query.set($event)"
+                expandedClass="w-56 sm:w-64"
+                [value]="query()"
+                (valueChange)="query.set($event)"
               />
             </div>
           </div>

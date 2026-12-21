@@ -55,6 +55,7 @@ import { BadgeComponent } from '../shared/badge.component';
 import { MonthYearSelectorsComponent } from '../shared/clean-scheduling-calendar.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
+import { SearchExpandComponent } from '../shared/search-expand.component';
 import { PhotoProofComponent } from '../shared/photo-proof.component';
 
 export interface TimelineStage {
@@ -262,7 +263,7 @@ export class PatientTimelineComponent {
         <p class="text-xs text-slate-600">{{ selectedCount() }} reports selected</p>
         <button [disabled]="!valid() || success()" [class]="valid() && !success() ? primaryCls : btnCls">
           <app-icon name="check" />
-          {{ success() ? 'Report request saved' : 'Save report request' }}
+          {{ success() ? 'Saved' : 'Save' }}
         </button>
       </div>
       @if (success()) {
@@ -618,14 +619,14 @@ export class DoctorCalendarComponent {
 @Component({
   selector: 'app-doctor-patients',
   standalone: true,
-  imports: [FormsModule, BadgeComponent, AdditionalReportRequestComponent, IconComponent],
+  imports: [FormsModule, BadgeComponent, AdditionalReportRequestComponent, IconComponent, SearchExpandComponent],
   template: `
     @if (selected(); as p) {
       <div class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <button type="button" [class]="btnCls" (click)="selected.set(null); requesting.set(false)">
             <app-icon name="chevron" className="h-4 w-4" />
-            Back to patient list
+            Back
           </button>
           <p class="text-xs text-slate-600">Patient profile · Clinical summary</p>
         </div>
@@ -650,7 +651,7 @@ export class DoctorCalendarComponent {
                   (click)="approve(p.name)"
                 >
                   <app-icon name="check" />
-                  {{ state.cleared().includes(p.name) ? 'Eligibility approved' : 'Approve Clinical Eligibility' }}
+                  {{ state.cleared().includes(p.name) ? 'Approved' : 'Approve' }}
                 </button>
                 <button
                   type="button"
@@ -660,7 +661,7 @@ export class DoctorCalendarComponent {
                   (click)="requesting.set(!requesting())"
                 >
                   <app-icon name="log" />
-                  Additional Reports
+                  Reports
                   <app-icon name="chevron" [className]="'h-4 w-4 ' + (requesting() ? 'rotate-90' : '-rotate-90')" />
                 </button>
               </div>
@@ -746,13 +747,13 @@ export class DoctorCalendarComponent {
           </span>
         </div>
 
-        <div class="flex flex-wrap gap-3 p-4">
-          <input
-            aria-label="Search doctor patient directory"
+        <div class="flex flex-wrap items-center gap-2.5 p-4">
+          <app-search-expand
+            ariaLabel="Search doctor patient directory"
             placeholder="Search name, UHID, or diagnosis..."
-            [class]="inputCls + ' max-w-md'"
-            [ngModel]="query()"
-            (ngModelChange)="query.set($event)"
+            expandedClass="w-60 sm:w-80"
+            [value]="query()"
+            (valueChange)="query.set($event)"
           />
           <select
             aria-label="Filter patients by machine pool"
@@ -783,10 +784,11 @@ export class DoctorCalendarComponent {
                   <td class="px-4 py-3">
                     <button
                       type="button"
-                      class="min-h-11 rounded font-medium text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
+                      class="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
                       (click)="openProfile(p)"
                     >
-                      {{ p.name }} ({{ p.uhid }})
+                      <span class="font-semibold">{{ p.name }}</span>
+                      <span class="font-mono text-xs text-[#6B1D2F]/90">{{ p.uhid }}</span>
                     </button>
                   </td>
                   @if (labReview()) {
@@ -836,7 +838,7 @@ export class DoctorCalendarComponent {
                           (click)="approve(p.name)"
                         >
                           <app-icon name="check" className="h-4 w-4" />
-                          {{ state.cleared().includes(p.name) ? 'Approved' : 'Approve eligibility' }}
+                          {{ state.cleared().includes(p.name) ? 'Approved' : 'Approve' }}
                         </button>
                       }
                     </div>
@@ -852,7 +854,7 @@ export class DoctorCalendarComponent {
             <p class="font-medium">No matching patients</p>
             <p class="mt-2 text-sm text-slate-600">Try another name, UHID, or pool.</p>
             <button type="button" [class]="btnCls + ' mt-4'" (click)="query.set(''); poolFilter.set('All pools')">
-              Clear filters
+              Clear
             </button>
           </div>
         }
@@ -1031,23 +1033,12 @@ export class DoctorPatientsComponent {
 @Component({
   selector: 'app-cleaning-verification-view',
   standalone: true,
-  imports: [BadgeComponent, IconComponent, DialogComponent, PhotoProofComponent],
+  imports: [BadgeComponent, IconComponent, DialogComponent, PhotoProofComponent, SearchExpandComponent],
   template: `
     @if (state.role() === 'Quality') {
-      <section [class]="panelCls + ' overflow-hidden'">
-        <!-- Header & Section Toggle -->
-        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h2 class="text-lg font-semibold text-slate-900">Cleaning verification</h2>
-            @if (activeTab() === 'Daily') {
-              <span class="rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-semibold text-[#6B1D2F]">View only</span>
-            } @else if (state.weeklyCleaning().activeRun; as wcRun) {
-              <span class="rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-semibold text-[#6B1D2F]">
-                {{ wcVerifiedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }} Verified
-              </span>
-            }
-          </div>
-
+      <div class="space-y-5">
+        <!-- Top Segmented Navigation & Summary Metrics -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label="Cleaning verification sections"
@@ -1057,7 +1048,7 @@ export class DoctorPatientsComponent {
               type="button"
               role="tab"
               [attr.aria-selected]="activeTab() === 'Daily'"
-              (click)="activeTab.set('Daily')"
+              (click)="activeTab.set('Daily'); search.set('')"
               [class]="activeTab() === 'Daily' ? toggleActiveCls : toggleIdleCls"
             >
               <span>Daily Cleaning</span>
@@ -1074,7 +1065,7 @@ export class DoctorPatientsComponent {
               type="button"
               role="tab"
               [attr.aria-selected]="activeTab() === 'Weekly'"
-              (click)="activeTab.set('Weekly')"
+              (click)="activeTab.set('Weekly'); search.set('')"
               [class]="activeTab() === 'Weekly' ? toggleActiveCls : toggleIdleCls"
             >
               <span>Weekly Cleaning</span>
@@ -1090,36 +1081,383 @@ export class DoctorPatientsComponent {
               }
             </button>
           </div>
+
+          <app-search-expand
+            ariaLabel="Search machines or logs"
+            placeholder="Search machine, bay or pool..."
+            expandedClass="w-full sm:w-72"
+            [value]="search()"
+            (valueChange)="search.set($event)"
+          />
         </div>
 
         @if (activeTab() === 'Daily') {
-          @if (state.verificationQueue().length) {
+          <!-- Daily KPI Strip -->
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div [class]="panelCls + ' flex min-h-22 flex-col justify-between gap-2 p-4'">
+              <span class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-slate-600">Total in Queue</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f7edf0] text-[#6B1D2F]">
+                  <app-icon name="shield" className="h-3.5 w-3.5" />
+                </span>
+              </span>
+              <span class="text-2xl font-semibold text-slate-900">{{ state.verificationQueue().length }}</span>
+            </div>
+            <div [class]="panelCls + ' flex min-h-22 flex-col justify-between gap-2 p-4'">
+              <span class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-slate-600">Pending Verification</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                  <app-icon name="clock" className="h-3.5 w-3.5" />
+                </span>
+              </span>
+              <span class="text-2xl font-semibold text-slate-900">{{ dailyPendingCount() }}</span>
+            </div>
+            <div [class]="panelCls + ' flex min-h-22 flex-col justify-between gap-2 p-4'">
+              <span class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-slate-600">Hold / Lock Queue</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-700">
+                  <app-icon name="lock" className="h-3.5 w-3.5" />
+                </span>
+              </span>
+              <span class="text-2xl font-semibold text-slate-900">{{ dailyHoldCount() }}</span>
+            </div>
+          </div>
+
+          <!-- Daily Cleaning Table Card -->
+          <section [class]="panelCls + ' overflow-hidden'">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
+              <div class="flex items-center gap-2.5">
+                <h2 class="text-sm font-semibold text-slate-900">Daily Cleaning Queue</h2>
+                <span class="rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-semibold text-[#6B1D2F]">View only</span>
+              </div>
+              <span class="text-xs font-medium text-slate-500">{{ filteredDailyQueue().length }} machines</span>
+            </div>
+
+            @if (filteredDailyQueue().length) {
+              <div class="overflow-x-auto">
+                <table class="w-full min-w-[680px] text-left text-sm">
+                  <thead class="border-b border-slate-200 bg-[#f8f5f7] text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th scope="col" class="px-5 py-3">Machine</th>
+                      <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
+                      <th scope="col" class="px-4 py-3">Cleaning / Lock Details</th>
+                      <th scope="col" class="px-4 py-3">Status</th>
+                      <th scope="col" class="px-5 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    @for (m of filteredDailyQueue(); track m.id) {
+                      <tr class="transition-colors hover:bg-[#faf4f6]">
+                        <td class="whitespace-nowrap px-5 py-3.5 font-mono font-semibold text-[#6B1D2F]">HD-{{ pad(m.id) }}-6TRV</td>
+                        <td class="whitespace-nowrap px-4 py-3.5 text-slate-700">Bay {{ m.bay }} · {{ poolName(m) }}</td>
+                        <td class="px-4 py-3.5 text-slate-600">{{ subtitle(m) }}</td>
+                        <td class="whitespace-nowrap px-4 py-3.5">
+                          <app-badge [status]="m.status" />
+                        </td>
+                        <td class="whitespace-nowrap px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            [class]="btnCls + ' min-h-8! h-8! px-3! text-xs!'"
+                            (click)="state.reviewMachine(m.id)"
+                          >
+                            {{ actionLabel(m) }}
+                            <app-icon name="arrow" className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="p-6">
+                <p class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                  {{ state.verificationQueue().length ? 'No machines match your search.' : 'No machines are awaiting daily cleaning verification.' }}
+                </p>
+              </div>
+            }
+          </section>
+        } @else {
+          <!-- Weekly Cleaning KPI Strip -->
+          @if (state.weeklyCleaning().activeRun; as wcRun) {
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div [class]="panelCls + ' flex min-h-22 flex-col justify-between gap-2 p-4'">
+                <span class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-slate-600">Target Machines</span>
+                  <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f7edf0] text-[#6B1D2F]">
+                    <app-icon name="machine" className="h-3.5 w-3.5" />
+                  </span>
+                </span>
+                <span class="text-2xl font-semibold text-slate-900">{{ wcRun.targetMachineIds.length }}</span>
+              </div>
+              <div [class]="panelCls + ' flex min-h-22 flex-col justify-between gap-2 p-4'">
+                <span class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-slate-600">Tech Submitted</span>
+                  <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                    <app-icon name="upload" className="h-3.5 w-3.5" />
+                  </span>
+                </span>
+                <span class="text-2xl font-semibold text-slate-900">{{ wcSubmittedCount(wcRun) }}</span>
+              </div>
+              <div [class]="panelCls + ' flex min-h-22 flex-col justify-between gap-2 p-4'">
+                <span class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-slate-600">Quality Verified</span>
+                  <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                    <app-icon name="check" className="h-3.5 w-3.5" />
+                  </span>
+                </span>
+                <span class="text-2xl font-semibold text-slate-900">{{ wcVerifiedCount(wcRun) }}</span>
+              </div>
+              <div [class]="panelCls + ' flex min-h-22 flex-col justify-between gap-2 p-4'">
+                <span class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-slate-600">Remaining</span>
+                  <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                    <app-icon name="clock" className="h-3.5 w-3.5" />
+                  </span>
+                </span>
+                <span class="text-2xl font-semibold text-slate-900">{{ wcRun.targetMachineIds.length - wcVerifiedCount(wcRun) }}</span>
+              </div>
+            </div>
+
+            <!-- Active Weekly Cleaning Run Card -->
+            <section [class]="panelCls + ' overflow-hidden'">
+              <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <h2 class="text-sm font-semibold text-slate-900">Active Weekly Cleaning</h2>
+                  <span class="rounded-full bg-[#f7edf0] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#6B1D2F]">
+                    {{ wcRun.id }}
+                  </span>
+                </div>
+                <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700">
+                  {{ wcRun.reason }}
+                </span>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full min-w-[700px] text-left text-sm">
+                  <thead class="border-b border-slate-200 bg-[#f8f5f7] text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th scope="col" class="px-5 py-3">Machine</th>
+                      <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
+                      <th scope="col" class="px-4 py-3">Technician Cleaning</th>
+                      <th scope="col" class="px-4 py-3">Verification</th>
+                      <th scope="col" class="px-5 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    @for (id of filteredWcTargets(wcRun); track id) {
+                      <tr class="transition-colors hover:bg-[#faf4f6]">
+                        <td class="whitespace-nowrap px-5 py-3.5 font-mono font-semibold text-[#6B1D2F]">HD-{{ pad(id) }}-6TRV</td>
+                        <td class="whitespace-nowrap px-4 py-3.5 text-slate-700">
+                          Bay {{ machineBay(id) }} · {{ machinePoolLabel(id) }}
+                        </td>
+                        <td class="px-4 py-3.5">
+                          @if (wcRun.submissions[id]; as sub) {
+                            <div class="text-xs font-semibold text-emerald-700">Submitted · {{ sub.submittedAt }}</div>
+                            <div class="text-xs text-slate-500">{{ sub.submittedBy }}</div>
+                          } @else {
+                            <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                              Awaiting Technician
+                            </span>
+                          }
+                        </td>
+                        <td class="px-4 py-3.5">
+                          @if (wcRun.verifications[id]; as ver) {
+                            <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                              Verified · {{ ver.verifiedAt }}
+                            </span>
+                          } @else {
+                            <span class="inline-flex rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-medium text-[#6B1D2F]">
+                              Pending
+                            </span>
+                          }
+                        </td>
+                        <td class="whitespace-nowrap px-5 py-3.5 text-right">
+                          @if (!wcRun.verifications[id]) {
+                            <button
+                              type="button"
+                              [disabled]="!wcRun.submissions[id]"
+                              (click)="inspectWcId.set(id)"
+                              class="inline-flex h-8 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-3.5 text-xs font-semibold text-white transition hover:bg-[#521422] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                            >
+                              Inspect
+                            </button>
+                          } @else {
+                            <button
+                              type="button"
+                              (click)="inspectWcId.set(id)"
+                              [class]="btnCls + ' min-h-8! h-8! px-3! text-xs! text-emerald-800 border-emerald-200 bg-emerald-50/70'"
+                            >
+                              View
+                            </button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                @if (!filteredWcTargets(wcRun).length) {
+                  <p class="p-6 text-center text-sm text-slate-500">No machines in this run match your search.</p>
+                }
+              </div>
+
+              @if (inspectWcId(); as mid) {
+                @if (wcRun.submissions[mid]; as sub) {
+                  <app-dialog
+                    [title]="'Weekly Cleaning · HD-' + pad(mid) + '-6TRV'"
+                    (close)="inspectWcId.set(null)"
+                  >
+                    <div class="space-y-4">
+                      <div class="grid gap-3 rounded-xl border border-slate-200 bg-[#fcf9fb] p-4 text-xs sm:grid-cols-2">
+                        <div>
+                          <span class="font-semibold uppercase tracking-wide text-slate-500">Submitted By</span>
+                          <p class="mt-0.5 font-semibold text-slate-900">{{ sub.submittedBy }}</p>
+                        </div>
+                        <div>
+                          <span class="font-semibold uppercase tracking-wide text-slate-500">Submitted At</span>
+                          <p class="mt-0.5 font-semibold text-slate-900">{{ sub.submittedAt }}</p>
+                        </div>
+                        <div class="sm:col-span-2">
+                          <span class="font-semibold uppercase tracking-wide text-slate-500">Cycle &amp; Notes</span>
+                          <p class="mt-0.5 text-sm text-slate-800">{{ sub.cycle }} · {{ sub.notes }}</p>
+                        </div>
+                      </div>
+
+                      @if (wcPhotos(sub).length) {
+                        <div class="grid gap-3 sm:grid-cols-2">
+                          @for (img of wcPhotos(sub); track $index) {
+                            <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                              <div class="h-48 bg-slate-100 [&_img]:h-48 [&_img]:w-full [&_img]:object-contain">
+                                <app-photo-proof [source]="img.data" />
+                              </div>
+                              <p class="border-t border-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">
+                                {{ img.label }}
+                              </p>
+                            </div>
+                          }
+                        </div>
+                      } @else {
+                        <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                          No images attached to this submission.
+                        </p>
+                      }
+
+                      <div class="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-3">
+                        <button type="button" [class]="btnCls" (click)="inspectWcId.set(null)">
+                          Close
+                        </button>
+                        @if (!wcRun.verifications[mid]) {
+                          <button
+                            type="button"
+                            (click)="approveInspectedWc(mid)"
+                            class="inline-flex h-10 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-4 text-sm font-semibold text-white transition hover:bg-[#521422]"
+                          >
+                            Approve
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  </app-dialog>
+                }
+              }
+            </section>
+          } @else {
+            <section [class]="panelCls + ' p-5'">
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-950">
+                <div>
+                  <p class="font-semibold">No active Weekly Cleaning lock</p>
+                  <p class="mt-0.5 text-xs text-emerald-800">
+                    All machines are unlocked for routine sessions.
+                  </p>
+                </div>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
+                  Saturday Lock: {{ state.weeklyCleaning().config.autoSaturdayEveningLock ? state.weeklyCleaning().config.saturdayLockHour + ':00' : 'Off' }}
+                </span>
+              </div>
+            </section>
+          }
+
+          <!-- Separate Card for Completed Weekly Cleaning History -->
+          @if (state.weeklyCleaning().historyRuns.length) {
+            <section [class]="panelCls + ' overflow-hidden'">
+              <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                <h2 class="text-sm font-semibold text-slate-900">Completed Weekly Cleaning Runs</h2>
+                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                  {{ state.weeklyCleaning().historyRuns.length }}
+                </span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full min-w-[640px] text-left text-sm">
+                  <thead class="border-b border-slate-200 bg-[#f8f5f7] text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th scope="col" class="px-5 py-3">Run ID</th>
+                      <th scope="col" class="px-4 py-3">Trigger</th>
+                      <th scope="col" class="px-4 py-3">Declared By</th>
+                      <th scope="col" class="px-4 py-3">Machines</th>
+                      <th scope="col" class="px-5 py-3 text-right">Unlocked At</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    @for (h of state.weeklyCleaning().historyRuns; track h.id) {
+                      <tr class="transition-colors hover:bg-[#faf4f6]">
+                        <td class="px-5 py-3 font-mono text-xs font-semibold text-slate-900">{{ h.id }}</td>
+                        <td class="px-4 py-3 text-slate-700">{{ h.reason }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ h.declaredBy }}</td>
+                        <td class="px-4 py-3 font-semibold text-emerald-700">{{ h.targetMachineIds.length }}/{{ h.targetMachineIds.length }}</td>
+                        <td class="px-5 py-3 text-right text-slate-600">{{ formatWcDate(h.completedAt || h.declaredAt) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
+        }
+      </div>
+    } @else {
+      <div class="space-y-4">
+        @if (state.role() === 'Admin') {
+          <button type="button" [class]="btnCls" (click)="state.go('Analytics')">
+            <app-icon name="chevron" className="h-4 w-4" />
+            Back
+          </button>
+        }
+        <section [class]="panelCls + ' overflow-hidden'">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
+            <div class="flex items-center gap-2.5">
+              <h2 class="text-sm font-semibold text-slate-900">Cleaning Verification Queue</h2>
+              <span class="rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-semibold text-[#6B1D2F]">
+                {{ state.verificationQueue().length }}
+              </span>
+            </div>
+            <app-search-expand
+              ariaLabel="Search verification queue"
+              placeholder="Search machine or bay..."
+              expandedClass="w-full sm:w-64"
+              [value]="search()"
+              (valueChange)="search.set($event)"
+            />
+          </div>
+
+          @if (filteredDailyQueue().length) {
             <div class="overflow-x-auto">
-              <table class="w-full text-left text-sm">
-                <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <table class="w-full min-w-[640px] text-left text-sm">
+                <thead class="border-b border-slate-200 bg-[#f8f5f7] text-xs font-semibold uppercase tracking-wide text-slate-600">
                   <tr>
                     <th scope="col" class="px-5 py-3">Machine</th>
-                    <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
-                    <th scope="col" class="px-4 py-3">Cleaning / Lock Details</th>
+                    <th scope="col" class="px-4 py-3">Bay &amp; Details</th>
                     <th scope="col" class="px-4 py-3">Status</th>
-                    <th scope="col" class="px-5 py-3 text-right">Inspect</th>
+                    <th scope="col" class="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  @for (m of state.verificationQueue(); track m.id) {
-                    <tr class="transition-colors hover:bg-slate-50/70">
-                      <td class="whitespace-nowrap px-5 py-3.5 font-semibold text-slate-900">HD-{{ pad(m.id) }}-6TRV</td>
-                      <td class="whitespace-nowrap px-4 py-3.5 text-slate-600">Bay {{ m.bay }} · {{ poolName(m) }}</td>
-                      <td class="px-4 py-3.5 text-slate-600">{{ subtitle(m) }}</td>
-                      <td class="whitespace-nowrap px-4 py-3.5">
-                        <app-badge [status]="m.status" />
-                      </td>
+                  @for (m of filteredDailyQueue(); track m.id) {
+                    <tr class="transition-colors hover:bg-[#faf4f6]">
+                      <td class="whitespace-nowrap px-5 py-3.5 font-mono font-semibold text-[#6B1D2F]">HD-{{ pad(m.id) }}-6TRV</td>
+                      <td class="px-4 py-3.5 text-slate-600">Bay {{ m.bay }} · {{ subtitle(m) }}</td>
+                      <td class="whitespace-nowrap px-4 py-3.5"><app-badge [status]="m.status" /></td>
                       <td class="whitespace-nowrap px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          [class]="btnCls + ' h-9! px-3! text-xs!'"
-                          (click)="state.reviewMachine(m.id)"
-                        >
+                        <button type="button" [class]="btnCls + ' min-h-8! h-8! px-3! text-xs!'" (click)="state.reviewMachine(m.id)">
                           {{ actionLabel(m) }}
                           <app-icon name="arrow" className="h-3.5 w-3.5" />
                         </button>
@@ -1132,243 +1470,12 @@ export class DoctorPatientsComponent {
           } @else {
             <div class="p-6">
               <p class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                No machines are awaiting daily cleaning verification.
+                {{ state.verificationQueue().length ? 'No machines match your search.' : 'No machines are awaiting cleaning verification.' }}
               </p>
             </div>
           }
-        } @else {
-          @if (state.weeklyCleaning().activeRun; as wcRun) {
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#fcf9fb] px-5 py-3 text-xs text-slate-700">
-              <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span>Run <strong class="font-mono text-slate-900">{{ wcRun.id }}</strong></span>
-                <span>{{ wcRun.reason }}</span>
-                <span>Submitted: <strong>{{ wcSubmittedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }}</strong></span>
-                <span>Verified: <strong class="text-[#6B1D2F]">{{ wcVerifiedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }}</strong></span>
-              </div>
-            </div>
-
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-sm">
-                <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  <tr>
-                    <th scope="col" class="px-5 py-3">Machine</th>
-                    <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
-                    <th scope="col" class="px-4 py-3">Technician Cleaning</th>
-                    <th scope="col" class="px-4 py-3">Submitted Images</th>
-                    <th scope="col" class="px-4 py-3">Quality Verification</th>
-                    <th scope="col" class="px-5 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  @for (id of wcRun.targetMachineIds; track id) {
-                    <tr class="transition-colors hover:bg-slate-50/70">
-                      <td class="whitespace-nowrap px-5 py-3.5 font-semibold text-slate-900">HD-{{ pad(id) }}-6TRV</td>
-                      <td class="whitespace-nowrap px-4 py-3.5 text-slate-600">
-                        Bay {{ machineBay(id) }} · {{ machinePoolLabel(id) }}
-                      </td>
-                      <td class="px-4 py-3.5">
-                        @if (wcRun.submissions[id]; as sub) {
-                          <div class="font-medium text-emerald-700">Completed · {{ sub.submittedAt }}</div>
-                          <div class="text-xs text-slate-500">{{ sub.submittedBy }}</div>
-                        } @else {
-                          <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                            Awaiting Technician
-                          </span>
-                        }
-                      </td>
-                      <td class="px-4 py-3.5">
-                        @if (wcRun.submissions[id]; as sub) {
-                          @if (wcPhotos(sub).length) {
-                            <button
-                              type="button"
-                              (click)="inspectWcId.set(id)"
-                              class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-[#6B1D2F] hover:text-[#6B1D2F]"
-                            >
-                              <span class="h-6 w-8 overflow-hidden rounded bg-slate-100 [&_img]:h-6 [&_img]:w-8 [&_img]:object-cover">
-                                <app-photo-proof [source]="wcPhotos(sub)[0].data" />
-                              </span>
-                              <span>{{ wcPhotos(sub).length }} {{ wcPhotos(sub).length === 1 ? 'photo' : 'photos' }}</span>
-                            </button>
-                          } @else {
-                            <span class="text-xs text-slate-400">No photos</span>
-                          }
-                        } @else {
-                          <span class="text-xs text-slate-400">—</span>
-                        }
-                      </td>
-                      <td class="px-4 py-3.5">
-                        @if (wcRun.verifications[id]; as ver) {
-                          <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                            Verified · {{ ver.verifiedAt }}
-                          </span>
-                        } @else {
-                          <span class="inline-flex rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-medium text-[#6B1D2F]">
-                            Pending Verification
-                          </span>
-                        }
-                      </td>
-                      <td class="whitespace-nowrap px-5 py-3.5 text-right">
-                        @if (!wcRun.verifications[id]) {
-                          <button
-                            type="button"
-                            [disabled]="!wcRun.submissions[id]"
-                            (click)="inspectWcId.set(id)"
-                            class="inline-flex h-9 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-3.5 text-xs font-semibold text-white transition hover:bg-[#521422] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
-                          >
-                            Inspect &amp; Approve
-                          </button>
-                        } @else {
-                          <button
-                            type="button"
-                            (click)="inspectWcId.set(id)"
-                            class="cursor-pointer text-xs font-semibold text-emerald-700 underline underline-offset-4"
-                          >
-                            Verified · View
-                          </button>
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-
-            @if (inspectWcId(); as mid) {
-              @if (wcRun.submissions[mid]; as sub) {
-                <app-dialog
-                  [title]="'Weekly Cleaning Inspection · HD-' + pad(mid) + '-6TRV'"
-                  (close)="inspectWcId.set(null)"
-                >
-                  <div class="space-y-4">
-                    <div class="grid gap-3 rounded-xl border border-slate-200 bg-[#fcf9fb] p-4 text-xs sm:grid-cols-2">
-                      <div>
-                        <span class="font-semibold uppercase tracking-wide text-slate-500">Submitted By</span>
-                        <p class="mt-0.5 font-semibold text-slate-900">{{ sub.submittedBy }}</p>
-                      </div>
-                      <div>
-                        <span class="font-semibold uppercase tracking-wide text-slate-500">Submitted At</span>
-                        <p class="mt-0.5 font-semibold text-slate-900">{{ sub.submittedAt }}</p>
-                      </div>
-                      <div class="sm:col-span-2">
-                        <span class="font-semibold uppercase tracking-wide text-slate-500">Disinfection Cycle &amp; Notes</span>
-                        <p class="mt-0.5 text-sm text-slate-800">{{ sub.cycle }} · {{ sub.notes }}</p>
-                      </div>
-                    </div>
-
-                    @if (wcPhotos(sub).length) {
-                      <div class="grid gap-3 sm:grid-cols-2">
-                        @for (img of wcPhotos(sub); track $index) {
-                          <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                            <div class="h-48 bg-slate-100 [&_img]:h-48 [&_img]:w-full [&_img]:object-contain">
-                              <app-photo-proof [source]="img.data" />
-                            </div>
-                            <p class="border-t border-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">
-                              {{ img.label }}
-                            </p>
-                          </div>
-                        }
-                      </div>
-                    } @else {
-                      <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                        No images attached to this submission.
-                      </p>
-                    }
-
-                    <div class="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-3">
-                      <button type="button" [class]="btnCls" (click)="inspectWcId.set(null)">
-                        Close
-                      </button>
-                      @if (!wcRun.verifications[mid]) {
-                        <button
-                          type="button"
-                          (click)="approveInspectedWc(mid)"
-                          class="inline-flex h-10 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-4 text-sm font-semibold text-white transition hover:bg-[#521422]"
-                        >
-                          Approve &amp; Verify WC
-                        </button>
-                      }
-                    </div>
-                  </div>
-                </app-dialog>
-              }
-            }
-          } @else {
-            <div class="p-6">
-              <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-                <p class="font-semibold text-slate-900">No active Weekly Cleaning (WC) lock</p>
-                <p class="mt-0.5 text-xs text-slate-600">
-                  Saturday auto-lock:
-                  <strong>{{ state.weeklyCleaning().config.autoSaturdayEveningLock ? 'Enabled (' + state.weeklyCleaning().config.saturdayLockHour + ':00)' : 'Disabled' }}</strong>.
-                </p>
-              </div>
-            </div>
-          }
-
-          @if (state.weeklyCleaning().historyRuns.length) {
-            <div class="border-t border-slate-200">
-              <div class="bg-[#fcf9fb] px-5 py-3">
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-600">Completed Weekly Cleaning Runs</h3>
-              </div>
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                  <thead class="border-y border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    <tr>
-                      <th scope="col" class="px-5 py-2.5">Run ID</th>
-                      <th scope="col" class="px-4 py-2.5">Trigger</th>
-                      <th scope="col" class="px-4 py-2.5">Declared By</th>
-                      <th scope="col" class="px-4 py-2.5">Machines</th>
-                      <th scope="col" class="px-5 py-2.5 text-right">Unlocked At</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    @for (h of state.weeklyCleaning().historyRuns; track h.id) {
-                      <tr>
-                        <td class="px-5 py-3 font-mono text-xs font-semibold text-slate-900">{{ h.id }}</td>
-                        <td class="px-4 py-3 text-slate-700">{{ h.reason }}</td>
-                        <td class="px-4 py-3 text-slate-600">{{ h.declaredBy }}</td>
-                        <td class="px-4 py-3 font-semibold text-emerald-700">{{ h.targetMachineIds.length }}/{{ h.targetMachineIds.length }}</td>
-                        <td class="px-5 py-3 text-right text-slate-600">{{ formatWcDate(h.completedAt || h.declaredAt) }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          }
-        }
-      </section>
-    } @else {
-      <section [class]="panelCls + ' p-5'">
-        @if (state.role() === 'Admin') {
-          <button type="button" [class]="btnCls + ' mb-4'" (click)="state.go('Analytics')">
-            <app-icon name="chevron" className="h-4 w-4" />
-            Back to Analytics
-          </button>
-        }
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">Cleaning verification · {{ state.verificationQueue().length }} machines</h2>
-        </div>
-        @for (m of state.verificationQueue(); track m.id) {
-          <div class="grid grid-cols-1 items-center gap-3 border-t border-slate-100 py-4 md:grid-cols-[minmax(0,1fr)_190px_190px]">
-            <div class="min-w-0">
-              <h3 class="font-semibold">HD-{{ pad(m.id) }}-6TRV</h3>
-              <p class="mt-1 text-sm text-slate-600">Bay {{ m.bay }} · {{ subtitle(m) }}</p>
-            </div>
-            <div class="flex md:justify-start">
-              <app-badge [status]="m.status" />
-            </div>
-            <div class="flex md:justify-end">
-              <button type="button" [class]="btnCls + ' w-full md:w-[180px] justify-between'" (click)="state.reviewMachine(m.id)">
-                {{ actionLabel(m) }}
-                <app-icon name="arrow" className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        }
-        @if (!state.verificationQueue().length) {
-          <p class="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">No machines are awaiting cleaning verification.</p>
-        }
-      </section>
+        </section>
+      </div>
     }
   `,
 })
@@ -1381,6 +1488,31 @@ export class CleaningVerificationViewComponent {
   readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly activeTab = signal<'Daily' | 'Weekly'>('Daily');
   readonly inspectWcId = signal<number | null>(null);
+  readonly search = signal('');
+
+  dailyPendingCount(): number {
+    return this.state.verificationQueue().filter(m => m.status === 'PENDING VERIFICATION').length;
+  }
+
+  dailyHoldCount(): number {
+    return this.state.verificationQueue().filter(m => m.status !== 'PENDING VERIFICATION').length;
+  }
+
+  filteredDailyQueue(): Machine[] {
+    const q = this.search().trim().toLowerCase();
+    return this.state.verificationQueue().filter(m => {
+      if (!q) return true;
+      return `hd-${this.pad(m.id)}-6trv bay ${m.bay} ${this.poolName(m)} ${this.subtitle(m)} ${m.status}`.toLowerCase().includes(q);
+    });
+  }
+
+  filteredWcTargets(run: { targetMachineIds: number[] }): number[] {
+    const q = this.search().trim().toLowerCase();
+    return run.targetMachineIds.filter(id => {
+      if (!q) return true;
+      return `hd-${this.pad(id)}-6trv bay ${this.machineBay(id)} ${this.machinePoolLabel(id)}`.toLowerCase().includes(q);
+    });
+  }
 
   wcPhotos(sub?: { photo?: string; photos?: WeeklyCleaningPhoto[] }): WeeklyCleaningPhoto[] {
     if (!sub) return [];
@@ -1430,10 +1562,10 @@ export class CleaningVerificationViewComponent {
   }
 
   actionLabel(m: Machine): string {
-    if (m.wcLocked) return 'View WC Lock';
+    if (this.state.role() === 'Quality' || m.wcLocked) return 'View';
     if (m.status === 'PENDING VERIFICATION') {
-      return this.state.role() === 'Doctor' ? 'Verify Cleaning' : 'View Cleaning';
+      return this.state.role() === 'Doctor' ? 'Verify' : 'View';
     }
-    return 'View Lock Reason';
+    return 'Lock Reason';
   }
 }

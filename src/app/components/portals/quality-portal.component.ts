@@ -21,6 +21,7 @@ import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent } from '../shared/badge.component';
 import { BayFilterDropdownComponent } from '../shared/bay-filter-dropdown.component';
 import { IconComponent } from '../shared/icon.component';
+import { SearchExpandComponent } from '../shared/search-expand.component';
 import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
 import { OpdActionTableComponent } from './clinical-worklist.component';
 
@@ -86,7 +87,7 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
           <h2 class="text-base font-semibold text-slate-900">Quality &amp; Isolation Utilization Analytics</h2>
           @if (hasActiveFilter()) {
             <button type="button" [class]="btnCls + ' min-h-9 px-3 text-xs'" (click)="resetFilters()">
-              <app-icon name="close" className="h-3.5 w-3.5" />Reset filters
+              <app-icon name="close" className="h-3.5 w-3.5" />Reset
             </button>
           }
         </div>
@@ -329,86 +330,80 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
 
       <!-- Row 2: Interactive Bar Charts -->
       <div class="grid gap-4 lg:grid-cols-2">
-        <!-- Bar Chart 1: Utilization & Status by Pool -->
+        <!-- Bar Chart 1: Utilization by Pool (Bar Chart) -->
         <section [class]="panelCls + ' p-5'">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-semibold text-slate-900">Machine Utilization by Pool</h3>
-            <div [class]="toggleGroupCls + ' h-9!'">
-              <button
-                type="button"
-                (click)="barMode.set('stacked')"
-                [class]="barMode() === 'stacked' ? toggleActiveCls : toggleIdleCls"
-              >
-                Status Bars
-              </button>
-              <button
-                type="button"
-                (click)="barMode.set('utilization')"
-                [class]="barMode() === 'utilization' ? toggleActiveCls : toggleIdleCls"
-              >
-                Utilization %
-              </button>
-            </div>
+            <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+              {{ utilizationPercent() }}% utilized
+            </span>
           </div>
 
-          <div class="mt-5 space-y-4">
-            @for (row of poolBarRows(); track row.pool) {
-              <div
-                [class]="
-                  'rounded-xl border p-3 transition ' +
-                  (poolFilter() === row.pool ? 'border-[#6B1D2F] bg-[#fcf6f8]' : 'border-slate-200 bg-white')
-                "
-              >
-                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="mt-6 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <div class="grid grid-cols-[2.25rem_1fr] items-end gap-2">
+              <div class="flex h-36 flex-col justify-between pb-1 text-right text-[11px] font-medium text-slate-400" aria-hidden="true">
+                <span>100%</span>
+                <span>50%</span>
+                <span>0%</span>
+              </div>
+              <div class="relative grid grid-cols-3 items-end gap-3 border-b border-l border-slate-200 pl-3 pb-1">
+                <div class="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-slate-200/80"></div>
+                <div class="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-slate-200/80"></div>
+                @for (row of poolBarRows(); track row.pool) {
                   <button
                     type="button"
                     (click)="togglePool(row.pool)"
-                    class="flex items-center gap-2 text-sm font-semibold text-slate-900 hover:text-[#6B1D2F] cursor-pointer"
+                    [title]="row.pool + ' Pool: ' + row.utilizationPct + '% utilized (' + row.inSession + ' / ' + row.total + ' active)'"
+                    [attr.aria-pressed]="poolFilter() === row.pool"
+                    [class]="
+                      'relative z-10 flex flex-col items-center gap-2 rounded-xl border px-2 py-2 transition cursor-pointer ' +
+                      (poolFilter() === row.pool
+                        ? 'border-[#6B1D2F] bg-white shadow-xs'
+                        : 'border-transparent hover:border-slate-200 hover:bg-white')
+                    "
+                    [style.opacity]="poolFilter() === 'All' || poolFilter() === row.pool ? 1 : 0.4"
                   >
-                    <span class="h-2.5 w-2.5 rounded-full" [style.background]="poolColors[row.pool]"></span>
-                    {{ row.pool }} Pool
+                    <span class="text-xs font-bold text-slate-900">{{ row.utilizationPct }}%</span>
+                    <div class="flex h-32 w-full items-end justify-center">
+                      <div class="flex h-full w-10 items-end justify-center rounded-t-lg bg-slate-200/50">
+                        <div
+                          class="w-full rounded-t-md transition-all duration-300"
+                          [style.height.%]="row.utilizationPct > 0 ? Math.max(8, row.utilizationPct) : 3"
+                          [style.background]="row.utilizationPct > 0 ? poolColors[row.pool] : '#cbd5e1'"
+                        ></div>
+                      </div>
+                    </div>
                   </button>
-                  <span class="text-xs font-medium text-slate-600">
-                    {{ row.inSession }} active / {{ row.total }} total · {{ row.utilizationPct }}% utilized · {{ row.readinessPct }}% ready
-                  </span>
-                </div>
-
-                @if (barMode() === 'stacked') {
-                  <div class="flex h-6 overflow-hidden rounded-lg bg-slate-100">
-                    @for (seg of row.segments; track seg.status) {
-                      @if (seg.count > 0) {
-                        <button
-                          type="button"
-                          [title]="row.pool + ' · ' + seg.label + ': ' + seg.count + ' machines'"
-                          [attr.aria-label]="row.pool + ' ' + seg.label + ': ' + seg.count"
-                          [style.width.%]="(seg.count / maxPoolMachines()) * 100"
-                          [style.background]="seg.color"
-                          [style.opacity]="statusFilter() === 'All' || statusFilter() === seg.status ? 1 : 0.35"
-                          (click)="selectPoolAndStatus(row.pool, seg.status)"
-                          class="h-full border-r border-white/40 transition hover:brightness-110 cursor-pointer"
-                        ></button>
-                      }
-                    }
-                  </div>
-                } @else {
-                  <div class="space-y-1.5">
-                    <div class="flex items-center gap-2 text-xs">
-                      <span class="w-20 text-slate-600">In-session</span>
-                      <div class="h-3.5 flex-1 overflow-hidden rounded bg-slate-100">
-                        <div class="h-full rounded bg-blue-500 transition-all" [style.width.%]="row.utilizationPct"></div>
-                      </div>
-                      <span class="w-10 text-right font-semibold text-slate-800">{{ row.utilizationPct }}%</span>
-                    </div>
-                    <div class="flex items-center gap-2 text-xs">
-                      <span class="w-20 text-slate-600">Ready + Act.</span>
-                      <div class="h-3.5 flex-1 overflow-hidden rounded bg-slate-100">
-                        <div class="h-full rounded bg-emerald-500 transition-all" [style.width.%]="row.readinessPct"></div>
-                      </div>
-                      <span class="w-10 text-right font-semibold text-slate-800">{{ row.readinessPct }}%</span>
-                    </div>
-                  </div>
                 }
               </div>
+            </div>
+
+            <div class="mt-2 grid grid-cols-[2.25rem_1fr] gap-2">
+              <div></div>
+              <div class="grid grid-cols-3 gap-3 pl-3 text-center">
+                @for (row of poolBarRows(); track row.pool) {
+                  <button
+                    type="button"
+                    (click)="togglePool(row.pool)"
+                    class="flex flex-col items-center gap-0.5 text-center cursor-pointer hover:text-[#6B1D2F]"
+                  >
+                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                      <span class="h-2.5 w-2.5 rounded-full" [style.background]="poolColors[row.pool]"></span>
+                      {{ row.pool }}
+                    </span>
+                    <span class="text-[11px] font-medium text-slate-600">{{ row.inSession }} / {{ row.total }} active</span>
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-3 text-xs text-slate-600">
+            @for (pool of poolNames; track pool) {
+              <span class="flex items-center gap-1.5">
+                <span class="h-2.5 w-2.5 rounded-full" [style.background]="poolColors[pool]"></span>
+                {{ pool }} Pool
+              </span>
             }
           </div>
         </section>
@@ -528,7 +523,7 @@ export class QualityAnalyticsComponent {
   readonly statusFilter = signal<'All' | Status>('All');
   readonly shiftFilter = signal<'All' | ShiftCode>('All');
   readonly poolMetric = signal<'machines' | 'patients'>('machines');
-  readonly barMode = signal<'stacked' | 'utilization'>('stacked');
+  readonly Math = Math;
   readonly hoveredPoolKey = signal('');
   readonly hoveredStatusKey = signal('');
 
@@ -616,31 +611,22 @@ export class QualityAnalyticsComponent {
   readonly statusSlices = computed(() => buildDonutSlices(this.statusLegendRows()));
   readonly hoveredStatusSlice = computed(() => this.statusSlices().find(s => s.key === this.hoveredStatusKey()) || null);
 
-  readonly maxPoolMachines = computed(() =>
-    Math.max(1, ...this.poolNames.map(p => this.poolMachineCount(p)))
-  );
-
-  readonly poolBarRows = computed(() =>
-    this.poolNames.map(pool => {
-      const list = this.state.machines().filter(m => machinePoolName(m.pool) === pool);
+  readonly poolBarRows = computed(() => {
+    const bf = this.bayFilter();
+    return this.poolNames.map(pool => {
+      const list = this.state
+        .machines()
+        .filter(m => machinePoolName(m.pool) === pool && (bf === 'All Bays' || machineBayGroup(m.id) === bf));
       const total = list.length;
       const inSession = list.filter(m => m.status === 'IN-SESSION').length;
-      const ready = list.filter(m => m.status === 'READY').length;
       return {
         pool,
         total,
         inSession,
         utilizationPct: total ? Math.round((inSession / total) * 100) : 0,
-        readinessPct: total ? Math.round(((inSession + ready) / total) * 100) : 0,
-        segments: this.statusMeta.map(seg => ({
-          status: seg.status,
-          label: seg.label,
-          color: seg.color,
-          count: list.filter(m => machineStatusGroup(m.status) === seg.status).length,
-        })),
       };
-    })
-  );
+    });
+  });
 
   readonly totalBookingsInPoolScope = computed(() => {
     const pf = this.poolFilter();
@@ -737,7 +723,7 @@ export class QualityAnalyticsComponent {
 @Component({
   selector: 'app-quality-patient-profiles',
   standalone: true,
-  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -750,7 +736,7 @@ export class QualityAnalyticsComponent {
     } @else {
       <div class="space-y-4">
         <!-- Interactive Summary Tiles -->
-        <div aria-label="Active patient status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div aria-label="Active patient status summaries" class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           @for (tile of tiles(); track tile.key) {
             <button
               type="button"
@@ -758,17 +744,17 @@ export class QualityAnalyticsComponent {
               (click)="toggleTile(tile.key)"
               [class]="
                 panelCls +
-                ' flex min-h-28 flex-col justify-between gap-3 p-4 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                ' flex min-h-22 flex-col justify-between gap-2 p-3 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
                 (statusFilter() === tile.key ? 'border-[#6B1D2F] bg-[#fcf6f8] ring-1 ring-[#6B1D2F]' : '')
               "
             >
               <span class="flex justify-between gap-2">
-                <span class="text-sm font-medium text-slate-600">{{ tile.label }}</span>
-                <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
-                  <app-icon [name]="tile.icon" className="h-4 w-4" />
+                <span class="text-xs font-medium leading-4 text-slate-600">{{ tile.label }}</span>
+                <span [class]="'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
+                  <app-icon [name]="tile.icon" className="h-3.5 w-3.5" />
                 </span>
               </span>
-              <span class="text-2xl font-semibold text-slate-900">{{ tile.count }}</span>
+              <span class="text-xl font-semibold text-slate-900">{{ tile.count }}</span>
             </button>
           }
         </div>
@@ -784,12 +770,12 @@ export class QualityAnalyticsComponent {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <input
-                aria-label="Search active patients"
+              <app-search-expand
+                ariaLabel="Search active patients"
                 placeholder="Search name, UHID or IPID..."
-                [class]="inputCls + ' md:w-60'"
-                [ngModel]="query()"
-                (ngModelChange)="query.set($event)"
+                expandedClass="w-56 sm:w-64"
+                [value]="query()"
+                (valueChange)="query.set($event)"
               />
               <select
                 aria-label="Filter by patient status"
@@ -798,9 +784,11 @@ export class QualityAnalyticsComponent {
                 (ngModelChange)="statusFilter.set($event)"
               >
                 <option value="All">All active statuses</option>
-                <option value="Scheduled/Pending Schedule">Scheduled / Pending Schedule</option>
+                <option value="Scheduled">Scheduled</option>
+                <option value="Pending Schedule">Pending Schedule</option>
                 <option value="In Session">In Session</option>
-                <option value="Reports Uploaded/Awaiting Reports">Reports Uploaded / Awaiting Reports</option>
+                <option value="Reports Uploaded">Reports Uploaded</option>
+                <option value="Awaiting Reports">Awaiting Reports</option>
                 <option value="New Consultation">New Consultation</option>
               </select>
               <select
@@ -853,22 +841,12 @@ export class QualityPatientProfilesComponent {
     const rows = this.activeRecords();
     const count = (status: ClinicalRecord['status']) => rows.filter(p => p.status === status).length;
     return [
-      { key: 'All', label: 'All Active', count: rows.length as string | number, icon: 'users', tone: 'text-[#6B1D2F]' },
-      {
-        key: 'Scheduled/Pending Schedule',
-        label: 'Scheduled / Pending Schedule',
-        count: `${count('Scheduled')}/${count('Pending Schedule')}`,
-        icon: 'calendar',
-        tone: 'text-blue-700',
-      },
+      { key: 'All', label: 'All Active', count: rows.length, icon: 'users', tone: 'text-[#6B1D2F]' },
+      { key: 'Scheduled', label: 'Scheduled', count: count('Scheduled'), icon: 'calendar', tone: 'text-blue-700' },
+      { key: 'Pending Schedule', label: 'Pending Schedule', count: count('Pending Schedule'), icon: 'clock', tone: 'text-purple-700' },
       { key: 'In Session', label: 'In Session', count: count('In Session'), icon: 'machine', tone: 'text-indigo-700' },
-      {
-        key: 'Reports Uploaded/Awaiting Reports',
-        label: 'Reports Uploaded / Awaiting Reports',
-        count: `${count('Reports Uploaded')}/${count('Awaiting Reports')}`,
-        icon: 'check',
-        tone: 'text-emerald-700',
-      },
+      { key: 'Reports Uploaded', label: 'Reports Uploaded', count: count('Reports Uploaded'), icon: 'check', tone: 'text-emerald-700' },
+      { key: 'Awaiting Reports', label: 'Awaiting Reports', count: count('Awaiting Reports'), icon: 'shield', tone: 'text-red-700' },
       { key: 'New Consultation', label: 'New Consultation', count: count('New Consultation'), icon: 'log', tone: 'text-amber-700' },
     ];
   });
@@ -879,9 +857,7 @@ export class QualityPatientProfilesComponent {
     const q = this.query().trim().toLowerCase();
 
     return this.activeRecords().filter(p => {
-      if (sf === 'Scheduled/Pending Schedule' && !['Scheduled', 'Pending Schedule'].includes(p.status)) return false;
-      if (sf === 'Reports Uploaded/Awaiting Reports' && !['Reports Uploaded', 'Awaiting Reports'].includes(p.status)) return false;
-      if (!['All', 'Scheduled/Pending Schedule', 'Reports Uploaded/Awaiting Reports'].includes(sf) && p.status !== sf) return false;
+      if (sf !== 'All' && p.status !== sf) return false;
 
       if (pf !== 'All') {
         const mappedPool = p.pool ? machinePoolName(p.pool) : 'Unassigned';

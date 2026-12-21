@@ -44,7 +44,7 @@ export function focusFirstInvalidField(host: HTMLElement | null | undefined): vo
       <div>
         @if (!isFirst()) {
           <button type="button" [class]="btnCls" (click)="previous.emit()">
-            <app-icon name="chevron" className="h-4 w-4" />Previous
+            <app-icon name="chevron" className="h-4 w-4" />Back
           </button>
         }
       </div>
@@ -60,7 +60,7 @@ export function focusFirstInvalidField(host: HTMLElement | null | undefined): vo
             </button>
           } @else {
             <button type="button" [class]="primaryCls" (click)="saveAndProceed.emit()">
-              Save and Proceed<app-icon name="arrow" className="h-4 w-4" />
+              Next<app-icon name="arrow" className="h-4 w-4" />
             </button>
           }
         } @else if (!isLast()) {

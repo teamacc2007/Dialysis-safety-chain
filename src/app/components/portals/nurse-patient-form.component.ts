@@ -1613,7 +1613,7 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             <div class="flex flex-wrap justify-end gap-2">
               <button type="button" [class]="btnCls" (click)="confirmSubmitOpen.set(false)">Cancel</button>
               <button type="button" [class]="greenCls" (click)="submitAndFreeze()">
-                <app-icon name="lock" className="h-4 w-4" />Confirm Submit
+                <app-icon name="lock" className="h-4 w-4" />Submit
               </button>
             </div>
           </div>
@@ -1639,7 +1639,7 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             </label>
             <div class="flex justify-end gap-2">
               <button type="button" [class]="btnCls" (click)="editRequestOpen.set(false)">Cancel</button>
-              <button type="submit" [class]="primaryCls" [disabled]="!editRequestReason().trim()">Send Request</button>
+              <button type="submit" [class]="primaryCls" [disabled]="!editRequestReason().trim()">Send</button>
             </div>
           </form>
         </app-dialog>

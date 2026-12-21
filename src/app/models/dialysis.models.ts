@@ -1,6 +1,15 @@
 export type Role = 'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Quality' | 'Patient';
 export type Status = 'READY' | 'IN-SESSION' | 'HOLD' | 'PENDING VERIFICATION' | 'MAINTENANCE';
 
+export interface MachineLockDocument {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  data: string;
+  uploadedAt: string;
+}
+
 export interface Machine {
   id: number;
   pool: string;
@@ -15,6 +24,7 @@ export interface Machine {
   jrDoctor?: string;
   adminLocked?: boolean;
   lockReason?: string;
+  lockDocuments?: MachineLockDocument[];
   cleaningRequired?: boolean;
   maintenanceLastDate?: string;
   maintenanceCycle?: string;
@@ -399,6 +409,10 @@ export interface NurseFormData {
   e3UpdatedBy?: string;
   e3UpdatedAt?: string;
   editRequest?: FormEditRequest;
+  opdSubmitted?: boolean;
+  opdSubmittedAt?: string;
+  opdSubmittedBy?: string;
+  opdEditRequest?: FormEditRequest;
 }
 
 export interface FormEditRequest {
@@ -521,6 +535,7 @@ export interface DoctorFormData {
   d3FindingsInfectionStatus: string;
   d3SpecificInstructionNextDue: string;
   d3SpecialistNameSignature: string;
+  editRequest?: FormEditRequest;
 }
 
 export interface TechnicianItemCheckRow {
@@ -992,6 +1007,7 @@ export function releaseAdminMachineLock(machine: Machine): Machine {
     adminLocked: false,
     status: machine.status === 'HOLD' && !machine.cleaningRequired ? 'READY' : machine.status,
     lockReason: machine.cleaningRequired ? machine.lockReason : undefined,
+    lockDocuments: machine.cleaningRequired ? machine.lockDocuments : undefined,
   };
 }
 
@@ -1098,8 +1114,11 @@ export const INITIAL_USERS: PortalUser[] = [
 ];
 
 export const VERIFICATION_SEEDS: Record<number, { tech: string; time: string; cycle: string; run: string; session: string; photo: string }> = {
-  2: { tech: 'Tech Ramesh', time: '10:45 AM', cycle: 'Thermal Citric 85°C', run: '8921', session: '2563-HD02-N-271126-MR-0002', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
-  8: { tech: 'Tech Suresh', time: '11:15 AM', cycle: 'Peracetic Chemical', run: '4120', session: '1024-HD08-N-271126-MR-0005', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
+  2: { tech: 'Tech Ramesh', time: '10:45 AM', cycle: 'Thermal Citric 85°C', run: '8921', session: '2563-HD02-N-201226-MR-0002', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
+  8: { tech: 'Tech Suresh', time: '11:15 AM', cycle: 'Peracetic Chemical', run: '4120', session: '1024-HD08-N-201226-MR-0005', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
+  15: { tech: 'Tech Priya', time: '01:20 PM', cycle: 'Thermal Citric 85°C + Hypochlorite', run: '6304', session: '1026-HD15-PC-201226-AF-0008', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
+  21: { tech: 'Tech Anbarasu', time: '02:05 PM', cycle: 'Peracetic 0.2% Deep Rinse', run: '7412', session: '1031-HD21-B-201226-AF-0011', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
+  24: { tech: 'Tech Karthik', time: '02:40 PM', cycle: 'Dual Thermal + Surface Disinfection', run: '7588', session: '1044-HD24-S-201226-AF-0014', photo: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop' },
 };
 
 export const ROLE_NOTICES: Record<Role, string[]> = {

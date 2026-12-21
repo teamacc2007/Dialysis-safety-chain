@@ -334,6 +334,11 @@ export class DialysisStateService {
     if (role !== 'Doctor' && role !== 'Admin') return [];
     return this.clinicalRecords().flatMap(patient => {
       const notices: string[] = [];
+      if (patient.nurseForm?.opdEditRequest?.status === 'pending') {
+        notices.push(
+          `OPD form edit request · ${patient.name} (${patient.uhid || patient.id}) · ${patient.nurseForm.opdEditRequest.reason}`
+        );
+      }
       if (patient.nurseForm?.editRequest?.status === 'pending') {
         notices.push(
           `Nursing form edit request · ${patient.name} (${patient.uhid || patient.id}) · ${patient.nurseForm.editRequest.reason}`
@@ -1285,9 +1290,10 @@ export class DialysisStateService {
       };
     }
 
-    let nextTechForm = currentRole === 'Technician' || (currentRole === 'Nurse' && sectionTitle.includes('E1'))
-      ? patch.technicianForm
-      : undefined;
+    let nextTechForm =
+      currentRole === 'Technician' || currentRole === 'Doctor' || (currentRole === 'Nurse' && sectionTitle.includes('E1'))
+        ? patch.technicianForm
+        : undefined;
     if (nextTechForm) {
       const autoSnapshot = this.fetchTechnicianAutoData(nextTechForm.uhidFetched || existing.uhid || existing.id, existing);
       nextTechForm = {
@@ -1315,6 +1321,117 @@ export class DialysisStateService {
     this.updateClinical(updated);
     this.addLog(`Saved ${sectionTitle}`, `${updated.name} (${updated.uhid || updated.id}) · ${actor}`);
     this.showToast(`${sectionTitle} saved (${actor}).`);
+    return updated;
+  }
+
+  freezeWorkspaceForm(
+    patient: ClinicalRecord,
+    targetRole: 'OPD' | 'Nurse' | 'Doctor' | 'Technician',
+    patch: { nurseForm?: NurseFormData; doctorForm?: DoctorFormData; technicianForm?: TechnicianFormData }
+  ): ClinicalRecord {
+    const existing = this.clinicalRecords().find(p => p.id === patient.id) || patient;
+    const now = new Date().toISOString();
+    const actor = this.actorDisplay((this.role() || targetRole) as Role);
+    let updated: ClinicalRecord = { ...existing };
+
+    if (targetRole === 'OPD') {
+      const baseNurse = patch.nurseForm || existing.nurseForm;
+      if (baseNurse) {
+        updated = {
+          ...updated,
+          nurseForm: {
+            ...baseNurse,
+            opdSubmitted: true,
+            opdSubmittedAt: now,
+            opdSubmittedBy: actor,
+            opdEditRequest: undefined,
+            lastSavedAt: now,
+          },
+        };
+      }
+    } else if (targetRole === 'Nurse') {
+      const baseNurse = patch.nurseForm || existing.nurseForm;
+      if (baseNurse) {
+        updated = {
+          ...updated,
+          nurseForm: {
+            ...baseNurse,
+            status: 'submitted',
+            submittedAt: now,
+            submittedBy: actor,
+            editRequest: undefined,
+            lastSavedAt: now,
+          },
+        };
+      }
+    } else if (targetRole === 'Doctor') {
+      const baseDoc = patch.doctorForm || existing.doctorForm;
+      if (baseDoc) {
+        updated = {
+          ...updated,
+          doctorForm: {
+            ...baseDoc,
+            status: 'submitted',
+            submittedAt: now,
+            submittedBy: actor,
+            editRequest: undefined,
+            lastSavedAt: now,
+          },
+        };
+      }
+    } else if (targetRole === 'Technician') {
+      const baseTech = patch.technicianForm || existing.technicianForm;
+      if (baseTech) {
+        updated = {
+          ...updated,
+          technicianForm: {
+            ...baseTech,
+            status: 'submitted',
+            submittedAt: now,
+            submittedBy: actor,
+            editRequest: undefined,
+            lastSavedAt: now,
+          },
+        };
+      }
+    }
+
+    this.updateClinical(updated);
+    this.addLog(`${targetRole} clinical form completed & frozen`, `${updated.name} (${updated.uhid || updated.id}) · ${actor}`);
+    this.showToast(`${targetRole} form completed and frozen (${actor}).`);
+    return updated;
+  }
+
+  requestWorkspaceFormEdit(
+    patient: ClinicalRecord,
+    targetRole: 'OPD' | 'Nurse' | 'Doctor' | 'Technician',
+    reason: string
+  ): ClinicalRecord {
+    const existing = this.clinicalRecords().find(p => p.id === patient.id) || patient;
+    if (this.role() === 'Doctor' || targetRole === 'Doctor') return existing;
+    const cleanReason = reason.trim();
+    if (!cleanReason) return existing;
+    const now = new Date().toISOString();
+    const actor = this.actorDisplay((this.role() || targetRole) as Role);
+    const req = {
+      status: 'pending' as const,
+      reason: cleanReason,
+      requestedBy: actor,
+      requestedAt: now,
+    };
+
+    let updated: ClinicalRecord = { ...existing };
+    if (targetRole === 'OPD' && existing.nurseForm) {
+      updated = { ...updated, nurseForm: { ...existing.nurseForm, opdEditRequest: req } };
+    } else if (targetRole === 'Nurse' && existing.nurseForm) {
+      updated = { ...updated, nurseForm: { ...existing.nurseForm, editRequest: req } };
+    } else if (targetRole === 'Technician' && existing.technicianForm) {
+      updated = { ...updated, technicianForm: { ...existing.technicianForm, editRequest: req } };
+    }
+
+    this.updateClinical(updated);
+    this.addLog(`${targetRole} form edit requested`, `${updated.name} (${updated.uhid || updated.id}) · ${cleanReason}`);
+    this.showToast(`Edit request submitted for ${targetRole} form.`);
     return updated;
   }
 
@@ -1693,6 +1810,35 @@ export class DialysisStateService {
     this.addLog('Cleaning verified and machine unlocked', `HD-${sel}`);
     this.modal.set('');
     this.showToast('Cleaning verified. Machine unlocked and READY.');
+  }
+
+  lockMachineWithDocuments(
+    machineId: number,
+    reason: string,
+    documents: { id: string; name: string; mime: string; size: number; data: string; uploadedAt: string }[]
+  ): boolean {
+    if (this.role() !== 'Admin') return false;
+    const cleanReason = reason.trim();
+    if (!cleanReason) return false;
+    const clipped = documents.slice(0, 10);
+    this.storedMachines.update(curr =>
+      curr.map(m =>
+        m.id === machineId
+          ? {
+              ...m,
+              adminLocked: true,
+              status: 'HOLD' as Status,
+              lockReason: cleanReason,
+              lockDocuments: clipped,
+            }
+          : m
+      )
+    );
+    const padId = String(machineId).padStart(2, '0');
+    const docNote = clipped.length ? ` · ${clipped.length} document${clipped.length === 1 ? '' : 's'} attached` : '';
+    this.addLog('Admin locked machine', `HD-${padId} · ${cleanReason}${docNote}`);
+    this.showToast(`HD-${padId}-6TRV locked${docNote}.`);
+    return true;
   }
 
   releaseSelectedLock(): void {

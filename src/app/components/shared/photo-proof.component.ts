@@ -74,10 +74,10 @@ export class PhotoProofComponent {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-slate-600">Live device date and time · Visible in camera view</p>
         @if (error()) {
-          <button type="button" [class]="primaryCls" (click)="retry()">Retry Camera</button>
+          <button type="button" [class]="primaryCls" (click)="retry()">Retry</button>
         } @else {
           <button type="button" [disabled]="!ready()" [class]="ready() ? primaryCls : btnCls" (click)="capture()">
-            <app-icon name="camera" />Capture Photo
+            <app-icon name="camera" />Capture
           </button>
         }
       </div>

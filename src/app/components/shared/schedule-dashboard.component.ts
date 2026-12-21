@@ -75,26 +75,28 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
     <div class="space-y-4">
       @if (!selectedDate()) {
         <!-- LEVEL 1 SWITCHER: BOOKINGS CALENDAR vs MONTHLY ATTENDANCE SHEET -->
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div [class]="toggleGroupCls">
-            <button
-              type="button"
-              (click)="dashboardMode.set('calendar')"
-              [class]="dashboardMode() === 'calendar' ? toggleActiveCls : toggleIdleCls"
-            >
-              Bookings Calendar
-            </button>
-            <button
-              type="button"
-              (click)="dashboardMode.set('attendance')"
-              [class]="dashboardMode() === 'attendance' ? toggleActiveCls : toggleIdleCls"
-            >
-              Monthly Attendance Sheet
-            </button>
+        @if (allowAttendanceSheet()) {
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div [class]="toggleGroupCls">
+              <button
+                type="button"
+                (click)="dashboardMode.set('calendar')"
+                [class]="dashboardMode() === 'calendar' ? toggleActiveCls : toggleIdleCls"
+              >
+                Bookings Calendar
+              </button>
+              <button
+                type="button"
+                (click)="dashboardMode.set('attendance')"
+                [class]="dashboardMode() === 'attendance' ? toggleActiveCls : toggleIdleCls"
+              >
+                Monthly Attendance Sheet
+              </button>
+            </div>
           </div>
-        </div>
+        }
 
-        @if (dashboardMode() === 'attendance') {
+        @if (allowAttendanceSheet() && dashboardMode() === 'attendance') {
           <!-- MONTHLY DIALYSIS PATIENT MACHINE ATTENDANCE CALENDAR SHEET -->
           <section [class]="panelCls + ' space-y-5 p-4 md:p-5'">
             <div class="flex flex-wrap items-end justify-between gap-3">
@@ -117,10 +119,10 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" [class]="btnCls" (click)="downloadAttendanceCsv()">
-                  <app-icon name="download" className="h-4 w-4" />Download CSV
+                  <app-icon name="download" className="h-4 w-4" />CSV
                 </button>
                 <button type="button" [class]="primaryCls" (click)="downloadAttendanceHtmlSheet()">
-                  <app-icon name="download" className="h-4 w-4" />Download Sheet
+                  <app-icon name="download" className="h-4 w-4" />Download
                 </button>
               </div>
             </div>
@@ -286,7 +288,7 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
             <div class="flex flex-wrap items-center gap-3">
               <button type="button" [class]="btnCls" (click)="backToCalendar()">
                 <app-icon name="chevron" className="h-4 w-4" />
-                Back to Calendar
+                Back
               </button>
               <div>
                 <h2 class="text-lg font-semibold">{{ formattedSelectedDate() }}</h2>
@@ -538,7 +540,7 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
             <div class="flex justify-end">
               <button type="button" [class]="btnCls" (click)="backToMachines()">
                 <app-icon name="chevron" className="h-4 w-4" />
-                Back to Machines
+                Back
               </button>
             </div>
           </div>
@@ -571,6 +573,7 @@ export class ScheduleDashboardComponent {
   readonly todayKey = localDateKey(new Date());
   readonly month = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   readonly dashboardMode = signal<'calendar' | 'attendance'>('calendar');
+  readonly allowAttendanceSheet = computed(() => this.state.role() !== 'OPD');
   readonly attendanceMachineId = signal(4);
   readonly pool = signal('All categories');
   readonly bay = signal<string>('All Bays');

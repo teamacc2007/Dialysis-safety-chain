@@ -165,7 +165,7 @@ export class MonthYearSelectorsComponent {
           [disabled]="!selectedMachine() || !selectedShift() || !isAvailable(num(selectedMachine()), selectedShift())"
           (click)="confirmSelection()"
         >
-          Confirm Selected Session
+          Confirm
         </button>
       </div>
     </app-dialog>
@@ -488,7 +488,7 @@ export class CleanSchedulingCalendarComponent implements OnInit {
           [disabled]="!slot().date || !slot().machine || !isDemographicsValid() || !isVitalsValid()"
           [class]="primaryCls"
         >
-          Confirm & Submit Schedule
+          Submit
         </button>
       </form>
     </app-dialog>

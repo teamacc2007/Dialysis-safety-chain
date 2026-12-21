@@ -405,7 +405,7 @@ import { IconComponent } from '../shared/icon.component';
                 </p>
               </div>
               <button type="button" [class]="primaryCls + ' w-full justify-center'" (click)="closeForgotPassword()">
-                Back to sign in
+                Back
               </button>
             </div>
           }

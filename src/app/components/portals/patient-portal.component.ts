@@ -69,10 +69,10 @@ import { PatientQrDialogComponent } from '../shared/patient-qr-dialog.component'
           <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             <button type="button" [class]="btnCls + ' w-full sm:w-auto'" (click)="qrOpen.set(true)">
               <app-icon name="grid" className="h-4 w-4" />
-              {{ state.pt('Show QR', 'QR காண்பி') }}
+              {{ state.pt('QR', 'QR காண்பி') }}
             </button>
             <button type="button" [class]="primaryCls + ' w-full sm:w-auto'" (click)="downloadPassport()">
-              {{ state.pt('Download PDF', 'PDF பதிவிறக்கவும்') }}
+              {{ state.pt('Download', 'PDF பதிவிறக்கவும்') }}
               <app-icon name="arrow" className="h-4 w-4" />
             </button>
           </div>
@@ -214,7 +214,7 @@ export class PatientPassportComponent {
         @if (selectedHistory(); as sel) {
           <button type="button" [class]="btnCls" (click)="historyId.set('')">
             <app-icon name="chevron" />
-            {{ state.pt('Back to History', 'வரலாற்றுக்குத் திரும்பு') }}
+            {{ state.pt('Back', 'திரும்பு') }}
           </button>
           <section [class]="panelCls + ' overflow-hidden'">
             <header class="bg-[#6B1D2F] p-5 text-white md:p-6">

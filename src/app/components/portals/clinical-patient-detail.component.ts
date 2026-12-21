@@ -72,22 +72,22 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
         <div class="flex flex-wrap items-center gap-2">
           @if (showIntradialyticFormBtn()) {
             <button type="button" [class]="primaryCls" (click)="openSpecificFormSection('daily_intradialytic')">
-              <app-icon name="heart" className="h-4 w-4" />Intradialytic form
+              <app-icon name="heart" className="h-4 w-4" />Intradialytic
             </button>
           }
           @if (showPostDialyticFormBtn()) {
             <button type="button" [class]="greenCls" (click)="openSpecificFormSection('daily_post')">
-              <app-icon name="check" className="h-4 w-4" />Post dialytic form
+              <app-icon name="check" className="h-4 w-4" />Post-Dialytic
             </button>
           }
           @if (isOPD() || isNurse() || isDoctor() || isTechnician()) {
             <button type="button" [class]="btnCls" (click)="qrOpen.set(true)">
-              <app-icon name="grid" className="h-4 w-4" />Show QR
+              <app-icon name="grid" className="h-4 w-4" />QR
             </button>
           }
           @if (tab() !== 5) {
             <button type="button" [class]="primaryCls" (click)="tab.set(5)">
-              Open Form<app-icon name="arrow" className="h-4 w-4" />
+              Forms<app-icon name="arrow" className="h-4 w-4" />
             </button>
           }
         </div>
@@ -130,7 +130,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                   <option value="O">Other</option>
                 </select>
               </label>
-              <button type="submit" [class]="primaryCls">Save Demographics</button>
+              <button type="submit" [class]="primaryCls">Save</button>
             </form>
           }
         </section>
@@ -281,7 +281,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                 [class]="inputCls + ' max-w-xl'"
               />
             </label>
-            <button type="submit" [class]="primaryCls">Save Diagnosis</button>
+            <button type="submit" [class]="primaryCls">Save</button>
           </form>
         }
 
@@ -292,11 +292,11 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               @if (patient().status === 'New Consultation') {
                 <p class="text-sm text-slate-700">New Consultation Intake. Prescribe the required reports in the Reports &amp; Documents tab.</p>
                 <button type="button" [class]="primaryCls + ' mt-4'" (click)="tab.set(2)">
-                  <app-icon name="plus" />Prescribe Reports
+                  <app-icon name="plus" />Prescribe
                 </button>
               } @else if (patient().status === 'Reports Uploaded') {
                 <p class="text-sm text-slate-700">All reports uploaded. Click below to verify and clear:</p>
-                <button type="button" [class]="primaryCls + ' mt-4'" (click)="tab.set(3)">Review &amp; Assign Pool</button>
+                <button type="button" [class]="primaryCls + ' mt-4'" (click)="tab.set(3)">Review</button>
               } @else {
                 <p class="text-sm text-slate-700">
                   {{
@@ -306,7 +306,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                   }}
                 </p>
                 <button type="button" [class]="btnCls + ' mt-4'" (click)="tab.set(patient().status === 'Awaiting Reports' ? 2 : 3)">
-                  View {{ patient().status === 'Awaiting Reports' ? 'Reports & Documents' : 'Clearance & Schedule' }}
+                  View
                 </button>
               }
             } @else {
@@ -314,7 +314,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                 <app-clinical-status [status]="patient().pool" />
                 <p class="mt-3 text-sm leading-6 text-slate-700">{{ poolText(patient().note) }}</p>
                 <button type="button" [class]="primaryCls + ' mt-4'" (click)="scheduling.set(true)">
-                  <app-icon name="calendar" />Schedule Dialysis Slot
+                  <app-icon name="calendar" />Schedule
                 </button>
               } @else if (patient().schedule) {
                 <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-900">
@@ -328,7 +328,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                 <p class="text-sm text-slate-700">
                   Doctor has prescribed {{ prescribed().length }} investigations. Upload each document in Reports &amp; Documents.
                 </p>
-                <button type="button" [class]="primaryCls + ' mt-4'" (click)="tab.set(2)">Open Reports &amp; Documents</button>
+                <button type="button" [class]="primaryCls + ' mt-4'" (click)="tab.set(2)">Upload</button>
               }
             }
           </section>
@@ -383,14 +383,16 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               patient().vitalsSource === 'Nurse'
                 ? 'Vitals entered by Nurse' + (patient().vitalsRecordedAt ? ' · ' + formatDate(patient().vitalsRecordedAt!) : '') + '.'
                 : patient().vitalsSource === 'Doctor'
-                  ? 'Vitals entered by Doctor' + (patient().vitalsRecordedAt ? ' · ' + formatDate(patient().vitalsRecordedAt!) : '') + '.'
+                  ? 'Vitals edited by Doctor' + (patient().vitalsRecordedAt ? ' · ' + formatDate(patient().vitalsRecordedAt!) : '') + '.'
                   : patient().vitalsSource === 'Demo'
-                    ? (isNurse() ? 'Illustrative baseline vitals. Enter or update current vitals below.' : 'Illustrative vitals for this scheduled demonstration record.')
+                    ? (isNurse() ? 'Illustrative baseline vitals. Enter or update current vitals below.' : isDoctor() ? 'Illustrative baseline vitals. Initial entry is by Nurse; Doctor may edit below.' : 'Illustrative vitals for this scheduled demonstration record.')
                     : patient().vitals
                       ? 'Previously recorded vitals.'
                       : isNurse()
                         ? 'Enter pre-dialysis vitals and save.'
-                        : 'Vitals must be entered and saved by the Doctor or Nurse.'
+                        : isDoctor()
+                          ? 'Initial vitals entry is by Nurse. Doctor can edit and save below.'
+                          : 'Vitals are entered and saved by the Nurse (Doctors may edit).'
             }}
           </p>
           <div class="grid gap-3 lg:grid-cols-3">
@@ -481,7 +483,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                     [class]="btnCls"
                     (click)="save({ access: access(), accessLocation: accessLocation().trim() }, 'Vascular access updated.')"
                   >
-                    Update Access
+                    Save Access
                   </button>
                 }
                 @if (canEditVitals()) {
@@ -515,7 +517,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               </p>
             </div>
             @if (canPrescribe()) {
-              <button type="button" [class]="btnCls" (click)="selectAllMandatory()">Select All * (4)</button>
+              <button type="button" [class]="btnCls" (click)="selectAllMandatory()">Select All</button>
             }
             @if (isDoctor() && uploadedTests().length > 0) {
               <button type="button" [class]="btnCls" (click)="galleryIndex.set(0); imageError.set(false); viewAllReports.set(true)">
@@ -567,7 +569,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                           class="ml-4 min-h-11 text-sm font-medium text-red-800 underline cursor-pointer"
                           (click)="removeCustomReport(test)"
                         >
-                          Remove custom report
+                          Remove
                         </button>
                       </td>
                     </tr>
@@ -695,7 +697,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               [disabled]="!canSubmitUploads()"
               (click)="submitUploadedReports()"
             >
-              Submit Uploaded Reports
+              Submit
             </button>
             <p class="mt-3 text-sm text-slate-600">PDF or image, up to 2 MB per file. Files stay in this browser; browser storage limits apply.</p>
           }
@@ -743,7 +745,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
             <div class="mt-4 space-y-2 border-t border-slate-200 pt-4">
               @if (!addingMedication()) {
                 <button type="button" [class]="btnCls" (click)="openAddMedication()">
-                  <app-icon name="plus" className="h-4 w-4" />Add Medication
+                  <app-icon name="plus" className="h-4 w-4" />Add
                 </button>
               } @else {
                 <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
@@ -888,7 +890,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
             }
             @if (role() === 'OPD' && patient().status === 'Pending Schedule') {
               <button type="button" [class]="primaryCls + ' mt-4'" (click)="scheduling.set(true)">
-                <app-icon name="calendar" />Schedule Dialysis Slot
+                <app-icon name="calendar" />Schedule
               </button>
             }
           </div>
@@ -987,7 +989,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               }
 
               <button type="submit" [disabled]="alertApplicable() && !alertNotes().trim()" [class]="primaryCls">
-                Update Alert &amp; Complications
+                Save
               </button>
             </form>
           } @else {
@@ -1087,7 +1089,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
           } @else {
             <img [src]="rep.data | safeUrl" [alt]="preview() + ' report'" (error)="imageError.set(true)" class="max-h-[65vh] w-full object-contain" />
           }
-          <a [href]="rep.data | safeUrl" [attr.download]="rep.name" [class]="btnCls + ' mt-4'">Download Report</a>
+          <a [href]="rep.data | safeUrl" [attr.download]="rep.name" [class]="btnCls + ' mt-4'">Download</a>
         </app-dialog>
       }
 
@@ -1254,7 +1256,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
   inpatient = () => isInpatientRecord(this.patient());
   isDemographicsValid = () => validDemographics(this.patient());
   isVitalsValid = () => validVitals(this.patient().vitals);
-  canEditVitals = () => (this.isDoctor() && !this.isVitalsValid()) || this.isNurse();
+  canEditVitals = () => this.isNurse() || this.isDoctor();
   canEditAccess = () => this.isDoctor() || this.role() === 'OPD' || this.isNurse();
   canPrescribe = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && this.patient().status === 'New Consultation';
   canUpload = () =>
@@ -1286,7 +1288,10 @@ export class ClinicalPatientDetailComponent implements OnInit {
 
   pendingEditRequests = computed(() => {
     const p = this.patient();
-    const requests: { kind: 'nurse' | 'technician'; label: string; data: FormEditRequest }[] = [];
+    const requests: { kind: 'opd' | 'nurse' | 'doctor' | 'technician'; label: string; data: FormEditRequest }[] = [];
+    if (p.nurseForm?.opdEditRequest?.status === 'pending') {
+      requests.push({ kind: 'opd', label: 'OPD Clinical Form', data: p.nurseForm.opdEditRequest });
+    }
     if (p.nurseForm?.editRequest?.status === 'pending') {
       requests.push({ kind: 'nurse', label: 'Nursing Clinical Form', data: p.nurseForm.editRequest });
     }
@@ -1309,11 +1314,11 @@ export class ClinicalPatientDetailComponent implements OnInit {
 
   constructor() {
     effect(() => {
-      const id = this.patient().id;
-      if (this.lastSyncedId && this.lastSyncedId !== id) {
+      const p = this.patient();
+      if ((this.lastSyncedId && this.lastSyncedId !== p.id) || this.tab() === 5) {
         this.syncFromPatient();
       }
-      this.lastSyncedId = id;
+      this.lastSyncedId = p.id;
     });
   }
 
@@ -1486,10 +1491,23 @@ export class ClinicalPatientDetailComponent implements OnInit {
     return this.tab() < this.tabs.length - 1;
   }
 
-  reviewEditRequest(kind: 'nurse' | 'technician', approved: boolean): void {
+  reviewEditRequest(kind: 'opd' | 'nurse' | 'doctor' | 'technician', approved: boolean): void {
     const p = this.patient();
     const now = new Date().toISOString();
     const reviewer = this.role() === 'Admin' ? 'Admin' : p.doctor || 'Doctor';
+    if (kind === 'opd' && p.nurseForm?.opdEditRequest) {
+      const nurseForm: NurseFormData = {
+        ...p.nurseForm,
+        opdSubmitted: approved ? false : p.nurseForm.opdSubmitted,
+        opdEditRequest: {
+          ...p.nurseForm.opdEditRequest,
+          status: approved ? 'approved' : 'rejected',
+          reviewedBy: reviewer,
+          reviewedAt: now,
+        },
+      };
+      this.updateRecord.emit({ ...p, nurseForm });
+    }
     if (kind === 'nurse' && p.nurseForm?.editRequest) {
       const nurseForm: NurseFormData = {
         ...p.nurseForm,
@@ -1502,6 +1520,19 @@ export class ClinicalPatientDetailComponent implements OnInit {
         },
       };
       this.updateRecord.emit({ ...p, nurseForm });
+    }
+    if (kind === 'doctor' && p.doctorForm?.editRequest) {
+      const doctorForm: DoctorFormData = {
+        ...p.doctorForm,
+        status: approved ? 'draft' : 'submitted',
+        editRequest: {
+          ...p.doctorForm.editRequest,
+          status: approved ? 'approved' : 'rejected',
+          reviewedBy: reviewer,
+          reviewedAt: now,
+        },
+      };
+      this.updateRecord.emit({ ...p, doctorForm });
     }
     if (kind === 'technician' && p.technicianForm?.editRequest) {
       const technicianForm: TechnicianFormData = {

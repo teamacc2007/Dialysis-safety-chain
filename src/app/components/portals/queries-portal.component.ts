@@ -19,6 +19,7 @@ import { DialysisStateService } from '../../services/dialysis-state.service';
 import { DialogComponent } from '../shared/dialog.component';
 import { EmptyStateArtComponent } from '../shared/empty-state-art.component';
 import { IconComponent } from '../shared/icon.component';
+import { SearchExpandComponent } from '../shared/search-expand.component';
 
 function cleaningQueryImage(file: File): Promise<CleaningQueryPhoto> {
   return new Promise((resolve, reject) => {
@@ -119,16 +120,16 @@ function cleaningQueryImage(file: File): Promise<CleaningQueryPhoto> {
       }
 
       @if (isTechnician() && query().cleaning!.status === 'Resubmitted') {
-        <button type="button" [class]="btnCls" (click)="setMode('Resubmission revoked')">Revoke Resubmission</button>
+        <button type="button" [class]="btnCls" (click)="setMode('Resubmission revoked')">Revoke</button>
       }
 
       @if (isDoctor() && active()) {
         <div class="flex flex-wrap gap-2">
           <button type="button" [class]="btnCls" (click)="setMode('Comment')">Reply</button>
           @if (query().cleaning!.status === 'Resubmitted') {
-            <button type="button" [class]="btnCls" (click)="setMode('Returned for correction')">Return for Correction</button>
+            <button type="button" [class]="btnCls" (click)="setMode('Returned for correction')">Return</button>
           }
-          <button type="button" [class]="btnCls" (click)="setMode('Complaint revoked')">Revoke Complaint</button>
+          <button type="button" [class]="btnCls" (click)="setMode('Complaint revoked')">Revoke</button>
         </div>
       }
 
@@ -201,7 +202,7 @@ function cleaningQueryImage(file: File): Promise<CleaningQueryPhoto> {
               [disabled]="busy() || !comment().trim() || (action() === 'Resubmitted' && !photos().length)"
               [class]="primaryCls"
             >
-              {{ action() === 'Resubmitted' ? 'Resubmit with Photos' : action() === 'Comment' ? 'Send' : 'Confirm with Comment' }}
+              {{ action() === 'Resubmitted' ? 'Resubmit' : action() === 'Comment' ? 'Send' : 'Confirm' }}
             </button>
             @if (isTechnician() && action() === 'Resubmitted') {
               <button
@@ -305,7 +306,7 @@ export class CleaningQueryConversationComponent {
 @Component({
   selector: 'app-queries-portal',
   standalone: true,
-  imports: [FormsModule, IconComponent, DialogComponent, EmptyStateArtComponent, CleaningQueryConversationComponent],
+  imports: [FormsModule, IconComponent, DialogComponent, EmptyStateArtComponent, CleaningQueryConversationComponent, SearchExpandComponent],
   template: `
     <div class="space-y-5">
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -344,25 +345,22 @@ export class CleaningQueryConversationComponent {
 
       <div class="grid items-stretch gap-5 lg:grid-cols-[minmax(280px,0.85fr)_minmax(0,1.5fr)]">
         <section [class]="panelCls + ' overflow-hidden'" aria-label="Query conversations">
-          <div class="space-y-4 border-b border-[#eee7ec] p-5">
+          <div class="space-y-3 border-b border-[#eee7ec] p-4">
             <div class="flex items-center justify-between gap-3">
               <h2 class="flex items-center gap-2 text-base font-semibold">
                 <app-icon name="inbox" className="h-5 w-5 text-[#7b3a50]" />Query Inbox
               </h2>
-              <span class="rounded-full border border-[#ecdee5] bg-[#faf5f8] px-2.5 py-1 text-xs font-semibold text-[#6b1d2f]">
+              <span class="rounded-full border border-[#ecdee5] bg-[#faf5f8] px-2.5 py-0.5 text-xs font-semibold text-[#6b1d2f]">
                 {{ visible().length }}
               </span>
             </div>
-            <div class="relative">
-              <app-icon name="search" className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-600" />
-              <input
-                aria-label="Search queries"
-                placeholder="Search subject or recipient..."
-                [ngModel]="search()"
-                (ngModelChange)="search.set($event)"
-                [class]="inputCls + ' pl-10'"
-              />
-            </div>
+            <app-search-expand
+              ariaLabel="Search queries"
+              placeholder="Search subject or recipient..."
+              expandedClass="w-full"
+              [value]="search()"
+              (valueChange)="search.set($event)"
+            />
           </div>
 
           <div class="max-h-[65vh] overflow-y-auto">
@@ -452,7 +450,7 @@ export class CleaningQueryConversationComponent {
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-xs text-slate-600">{{ reply().length }}/2000 characters</span>
                   <button type="submit" [disabled]="!actor() || !reply().trim()" [class]="primaryCls">
-                    <app-icon name="arrow" className="h-4 w-4" />Send Response
+                    <app-icon name="arrow" className="h-4 w-4" />Send
                   </button>
                 </div>
               </form>
@@ -543,7 +541,7 @@ export class CleaningQueryConversationComponent {
             <div class="flex flex-wrap justify-end gap-2">
               <button type="button" [class]="btnCls" (click)="composing.set(false)">Cancel</button>
               <button type="submit" [disabled]="!recipientId() || !subject().trim() || !body().trim()" [class]="primaryCls">
-                <app-icon name="arrow" className="h-4 w-4" />Send To
+                <app-icon name="arrow" className="h-4 w-4" />Send
               </button>
             </div>
           </form>

@@ -12,6 +12,7 @@ import {
   MACHINE_GROUP_NAMES,
   MAINTENANCE_CYCLES,
   Machine,
+  MachineLockDocument,
   NURSE_STAFF_OPTIONS,
   PANEL_CLS,
   PG_DOCTOR_OPTIONS,
@@ -42,11 +43,13 @@ import {
   roleLabel,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
+import { SafeUrlPipe } from '../../pipes/safe-url.pipe';
 import { BadgeComponent } from '../shared/badge.component';
 import { BayFilterDropdownComponent } from '../shared/bay-filter-dropdown.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { EmptyStateArtComponent } from '../shared/empty-state-art.component';
 import { IconComponent } from '../shared/icon.component';
+import { SearchExpandComponent } from '../shared/search-expand.component';
 import { MachineHistoryLandingComponent } from './machine-history-landing.component';
 
 @Component({
@@ -284,13 +287,10 @@ export class OverviewChartsComponent {
     } @else {
     <section [class]="panelCls">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
-        <div>
-          <button type="button" [class]="primaryCls + ' mb-3'" (click)="state.modal.set('Add New Machine')">
-            <app-icon name="plus" />
-            Add New Machine
-          </button>
-          <h2 class="font-semibold">Live machine bay map</h2>
-        </div>
+        <button type="button" [class]="primaryCls" (click)="state.modal.set('Add New Machine')">
+          <app-icon name="plus" />
+          Add New Machine
+        </button>
         <select
           aria-label="Filter machine status"
           [class]="inputCls + ' w-auto!'"
@@ -665,7 +665,7 @@ export class MachineHistoryComponent {
 @Component({
   selector: 'app-machine-staff-details',
   standalone: true,
-  imports: [FormsModule, BadgeComponent, IconComponent],
+  imports: [FormsModule, BadgeComponent, IconComponent, DialogComponent, SafeUrlPipe],
   template: `
     <div class="space-y-5">
       <!-- Machine Header Banner -->
@@ -695,16 +695,122 @@ export class MachineHistoryComponent {
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" [class]="btnCls" (click)="openHistory.emit()">
             <app-icon name="clock" className="h-4 w-4" />
-            Machine History
+            History
           </button>
           @if (canEdit() && !editing()) {
             <button type="button" [class]="btnCls" (click)="startEdit()">
               <app-icon name="settings" className="h-4 w-4" />
-              Edit Staff
+              Edit
+            </button>
+          }
+          @if (canEdit() && !machine().adminLocked) {
+            <button
+              type="button"
+              (click)="toggleLockPanel()"
+              class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 text-sm font-semibold text-rose-800 transition hover:bg-rose-100"
+            >
+              <app-icon name="lock" className="h-4 w-4" />
+              Lock
             </button>
           }
         </div>
       </div>
+
+      @if (locking() && canEdit() && !machine().adminLocked) {
+        <form class="space-y-4 rounded-2xl border border-rose-200 bg-rose-50/40 p-4 md:p-5" (ngSubmit)="submitLock()">
+          <div class="flex items-center justify-between gap-2">
+            <h5 class="text-sm font-semibold text-rose-950">Lock Machine</h5>
+            <span class="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
+              {{ lockFiles().length }} / 10 files
+            </span>
+          </div>
+
+          <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            Reason *
+            <textarea
+              required
+              rows="3"
+              name="lockReason"
+              [class]="inputCls + ' min-h-24 py-2.5 bg-white'"
+              [ngModel]="lockReason()"
+              (ngModelChange)="lockReason.set($event); lockError.set('')"
+              placeholder="Enter reason for locking this machine..."
+            ></textarea>
+          </label>
+
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm font-medium text-slate-700">Documents (max 10)</span>
+              <label
+                [class]="
+                  btnCls +
+                  ' min-h-9! h-9! px-3! text-xs! ' +
+                  (lockFiles().length >= 10 ? 'opacity-50 pointer-events-none' : 'cursor-pointer')
+                "
+              >
+                <app-icon name="upload" className="h-3.5 w-3.5" />
+                Upload
+                <input
+                  type="file"
+                  multiple
+                  class="sr-only"
+                  [disabled]="lockFiles().length >= 10"
+                  (change)="onLockFilesSelected($event)"
+                />
+              </label>
+            </div>
+
+            @if (lockError()) {
+              <p role="alert" class="text-xs font-medium text-rose-700">{{ lockError() }}</p>
+            }
+
+            @if (lockFiles().length) {
+              <ul class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                @for (doc of lockFiles(); track doc.id) {
+                  <li class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate font-medium text-slate-900">{{ doc.name }}</p>
+                      <p class="text-xs text-slate-500">{{ formatBytes(doc.size) }}</p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        [attr.aria-label]="'Preview ' + doc.name"
+                        title="Preview"
+                        (click)="previewDoc.set(doc)"
+                        class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-[#6B1D2F] transition hover:border-[#6B1D2F] hover:bg-[#fcf6f8]"
+                      >
+                        <app-icon name="eye" className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        [attr.aria-label]="'Remove ' + doc.name"
+                        title="Remove"
+                        (click)="removeLockFile(doc.id)"
+                        class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        <app-icon name="close" className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+
+          <div class="flex flex-wrap justify-end gap-2 pt-1">
+            <button type="button" [class]="btnCls" (click)="cancelLock()">Cancel</button>
+            <button
+              type="submit"
+              [disabled]="!lockReason().trim()"
+              class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D2F] px-4 text-sm font-semibold text-white transition hover:bg-[#521422] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+            >
+              <app-icon name="lock" className="h-4 w-4" />
+              Lock
+            </button>
+          </div>
+        </form>
+      }
 
       @if (!editing()) {
         <!-- Clean 2x2 Staff Display Grid -->
@@ -762,19 +868,67 @@ export class MachineHistoryComponent {
             <button type="button" [class]="btnCls" (click)="editing.set(false)">Cancel</button>
             <button type="submit" [class]="primaryCls">
               <app-icon name="check" className="h-4 w-4" />
-              Save Staff Assignment
+              Save
             </button>
           </div>
         </form>
       }
 
       @if (machine().status === 'HOLD') {
-        <div class="flex justify-end border-t border-slate-100 pt-3">
-          <button type="button" [class]="btnCls" (click)="viewLockReason.emit()">
-            <app-icon name="lock" className="h-4 w-4" />
-            View Lock Reason
-          </button>
+        <div class="space-y-2 border-t border-slate-100 pt-3">
+          @if (machine().lockDocuments?.length) {
+            <ul class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              @for (doc of machine().lockDocuments!; track doc.id) {
+                <li class="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
+                  <span class="min-w-0 flex-1 truncate font-medium text-slate-800">{{ doc.name }}</span>
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Preview ' + doc.name"
+                    title="Preview"
+                    (click)="previewDoc.set(doc)"
+                    class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-[#6B1D2F] transition hover:border-[#6B1D2F] hover:bg-[#fcf6f8]"
+                  >
+                    <app-icon name="eye" className="h-4 w-4" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          <div class="flex justify-end">
+            <button type="button" [class]="btnCls" (click)="viewLockReason.emit()">
+              <app-icon name="lock" className="h-4 w-4" />
+              Lock Reason
+            </button>
+          </div>
         </div>
+      }
+
+      @if (previewDoc(); as doc) {
+        <app-dialog [title]="doc.name" [wide]="true" (close)="previewDoc.set(null)">
+          <div class="space-y-4">
+            @if (isImageDoc(doc)) {
+              <img [src]="doc.data | safeUrl" [alt]="doc.name" class="max-h-[65vh] w-full rounded-xl bg-slate-50 object-contain" />
+            } @else if (isPdfDoc(doc)) {
+              <object [data]="doc.data | safeUrl" type="application/pdf" class="h-[65vh] w-full rounded-xl border border-slate-200">
+                <div class="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-700">
+                  Preview unavailable in browser. Use Download below.
+                </div>
+              </object>
+            } @else {
+              <div class="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center">
+                <p class="font-semibold text-slate-900">{{ doc.name }}</p>
+                <p class="mt-1 text-xs text-slate-600">{{ doc.mime || 'Document' }} · {{ formatBytes(doc.size) }}</p>
+              </div>
+            }
+            <div class="flex justify-end gap-2">
+              <a [href]="doc.data | safeUrl" [attr.download]="doc.name" [class]="btnCls">
+                <app-icon name="download" className="h-4 w-4" />
+                Download
+              </a>
+              <button type="button" [class]="primaryCls" (click)="previewDoc.set(null)">Close</button>
+            </div>
+          </div>
+        </app-dialog>
       }
 
       <section class="rounded-2xl border border-[#e7e1e6] bg-[#fcf9fb] p-4 md:p-5">
@@ -801,7 +955,7 @@ export class MachineHistoryComponent {
               [class]="(maintenance().pending ? primaryCls : btnCls) + ' h-9! px-3.5! text-xs! shrink-0'"
             >
               <app-icon name="check" className="h-4 w-4" />
-              {{ maintenance().pending ? 'Approve Maintenance Done' : 'Log Maintenance Service' }}
+              {{ maintenance().pending ? 'Approve' : 'Log Service' }}
             </button>
           } @else if (maintenance().pending) {
             <span class="text-xs font-medium text-slate-600">
@@ -845,6 +999,7 @@ export class MachineStaffDetailsComponent {
   readonly viewLockReason = output<void>();
   readonly openHistory = output<void>();
   readonly approveMaintenance = output<void>();
+  readonly lockMachine = output<{ reason: string; documents: MachineLockDocument[] }>();
 
   readonly maintenance = computed(() => machineMaintenanceSummary(this.machine(), localDateKey(new Date())));
 
@@ -853,6 +1008,11 @@ export class MachineStaffDetailsComponent {
   readonly inputCls = INPUT_CLS;
 
   readonly editing = signal(false);
+  readonly locking = signal(false);
+  readonly lockReason = signal('');
+  readonly lockFiles = signal<MachineLockDocument[]>([]);
+  readonly lockError = signal('');
+  readonly previewDoc = signal<MachineLockDocument | null>(null);
   readonly draftTech = signal('');
   readonly draftNurse = signal('');
   readonly draftPg = signal('');
@@ -864,6 +1024,11 @@ export class MachineStaffDetailsComponent {
     if (this.lastMachineId !== m.id) {
       this.lastMachineId = m.id;
       this.editing.set(false);
+      this.locking.set(false);
+      this.lockReason.set('');
+      this.lockFiles.set([]);
+      this.lockError.set('');
+      this.previewDoc.set(null);
       this.resetDrafts();
     }
   }
@@ -923,6 +1088,87 @@ export class MachineStaffDetailsComponent {
       jrDoctor: this.draftJr(),
     });
     this.editing.set(false);
+  }
+
+  toggleLockPanel(): void {
+    this.editing.set(false);
+    this.locking.update(v => !v);
+    this.lockError.set('');
+  }
+
+  cancelLock(): void {
+    this.locking.set(false);
+    this.lockReason.set('');
+    this.lockFiles.set([]);
+    this.lockError.set('');
+  }
+
+  onLockFilesSelected(event: Event): void {
+    const inputEl = event.target as HTMLInputElement;
+    const files = Array.from(inputEl.files || []);
+    inputEl.value = '';
+    if (!files.length) return;
+
+    const current = this.lockFiles();
+    const remaining = 10 - current.length;
+    if (remaining <= 0) {
+      this.lockError.set('Maximum of 10 files allowed.');
+      return;
+    }
+
+    const chosen = files.slice(0, remaining);
+    if (files.length > remaining) {
+      this.lockError.set(`Only ${remaining} more file${remaining === 1 ? '' : 's'} allowed (maximum 10 files).`);
+    } else {
+      this.lockError.set('');
+    }
+
+    for (const file of chosen) {
+      const reader = new FileReader();
+      reader.onerror = () => this.lockError.set(`Unable to read ${file.name}.`);
+      reader.onload = () => {
+        const doc: MachineLockDocument = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: file.name,
+          mime: file.type || 'application/octet-stream',
+          size: file.size,
+          data: String(reader.result || ''),
+          uploadedAt: new Date().toISOString(),
+        };
+        this.lockFiles.update(list => (list.length >= 10 ? list : [...list, doc]));
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  removeLockFile(id: string): void {
+    this.lockFiles.update(list => list.filter(item => item.id !== id));
+    this.lockError.set('');
+  }
+
+  submitLock(): void {
+    const reason = this.lockReason().trim();
+    if (!reason) {
+      this.lockError.set('Please enter a reason before locking.');
+      return;
+    }
+    this.lockMachine.emit({ reason, documents: this.lockFiles() });
+    this.cancelLock();
+  }
+
+  isImageDoc(doc: MachineLockDocument): boolean {
+    return doc.mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(doc.name);
+  }
+
+  isPdfDoc(doc: MachineLockDocument): boolean {
+    return doc.mime === 'application/pdf' || /\.pdf$/i.test(doc.name);
+  }
+
+  formatBytes(bytes: number): string {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 }
 
@@ -1033,7 +1279,7 @@ export class MachineStaffDetailsComponent {
 
       <button type="submit" [class]="primaryCls + ' w-full'">
         <app-icon name="plus" />
-        Add Machine to Fleet
+        Add Machine
       </button>
     </form>
   `,
@@ -1096,28 +1342,28 @@ export class AddMachineComponent {
 @Component({
   selector: 'app-users-page',
   standalone: true,
-  imports: [FormsModule, DialogComponent],
+  imports: [FormsModule, DialogComponent, SearchExpandComponent],
   template: `
     <div class="space-y-4">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         @for (card of summaryCards(); track card[0]) {
-          <section [class]="panelCls + ' p-4'">
-            <p class="text-sm text-slate-600">{{ card[0] }}</p>
-            <p class="mt-3 text-2xl font-semibold">{{ card[1] }}</p>
+          <section [class]="panelCls + ' p-3.5'">
+            <p class="text-xs font-medium text-slate-600">{{ card[0] }}</p>
+            <p class="mt-2 text-2xl font-semibold text-slate-900">{{ card[1] }}</p>
           </section>
         }
       </div>
 
       <section [class]="panelCls + ' overflow-hidden'">
-        <div class="flex flex-wrap justify-between gap-3 p-4">
-          <input
-            aria-label="Search users"
-            [ngModel]="search()"
-            (ngModelChange)="search.set($event)"
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+          <app-search-expand
+            ariaLabel="Search users"
             placeholder="Search users..."
-            [class]="inputCls + ' max-w-sm'"
+            expandedClass="w-56 sm:w-72"
+            [value]="search()"
+            (valueChange)="search.set($event)"
           />
-          <button type="button" [class]="primaryCls" (click)="openCreate()">Create User</button>
+          <button type="button" [class]="primaryCls" (click)="openCreate()">Add User</button>
         </div>
 
         <div class="overflow-x-auto">
@@ -1205,7 +1451,7 @@ export class AddMachineComponent {
             }
             <div class="flex justify-end gap-2">
               <button type="button" [class]="btnCls" (click)="closeDialog()">Cancel</button>
-              <button [class]="primaryCls">{{ editing() ? 'Save Changes' : 'Create User' }}</button>
+              <button [class]="primaryCls">{{ editing() ? 'Save' : 'Create' }}</button>
             </div>
           </form>
         </app-dialog>
@@ -1244,8 +1490,10 @@ export class UsersPageComponent {
     const clinical = u.filter(x => ['OPD', 'Nurse', 'Doctor', 'Technician'].includes(x.role)).length;
     const admins = u.filter(x => x.role === 'Admin').length;
     return [
-      ['Total / Active users', `${u.length}/${active}`],
-      ['Clinical staff / Administrators', `${clinical}/${admins}`],
+      ['Total users', u.length],
+      ['Active users', active],
+      ['Clinical staff', clinical],
+      ['Administrators', admins],
     ];
   });
 
@@ -1328,263 +1576,121 @@ export class UsersPageComponent {
 @Component({
   selector: 'app-audit-work-history',
   standalone: true,
-  imports: [FormsModule, DialogComponent, EmptyStateArtComponent, IconComponent],
+  imports: [FormsModule, DialogComponent, EmptyStateArtComponent, IconComponent, SearchExpandComponent],
   template: `
     @if (selected(); as rec) {
-      <div class="space-y-5">
+      <div class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <button type="button" [class]="btnCls" (click)="selected.set(null)">
             <app-icon name="chevron" className="h-4 w-4" />
-            Back to Audit Logs
+            Back
           </button>
-          <span class="rounded-full border border-[#e5d4de] bg-[#faf2f6] px-3 py-1.5 text-xs font-semibold text-[#6B1D2F]">
-            {{ rec.demo ? 'DEMONSTRATION RECORD' : 'LOCAL RECORD · LIMITED HISTORY' }}
-          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span [class]="pillClass(rec.status, false)">
+              <span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ rec.status }}
+            </span>
+            <span [class]="pillClass(rec.priority, true)">
+              <span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ rec.priority }} priority
+            </span>
+          </div>
         </div>
 
-        <section [class]="panelCls + ' relative overflow-hidden p-5 md:p-7'">
-          <div aria-hidden="true" class="absolute inset-y-0 left-0 w-1 bg-[#6B1D2F]"></div>
-          <div class="flex flex-wrap items-start justify-between gap-4">
+        <!-- Focused Summary Card -->
+        <section [class]="panelCls + ' p-5 md:p-6'">
+          <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
-              <p class="font-mono text-sm font-semibold text-[#8d4760]">
-                {{ rec.id }} <span class="px-2 font-sans font-normal text-slate-600">/</span>
-                <span class="font-sans text-xs font-medium uppercase tracking-widest text-slate-600">Work History</span>
-              </p>
-              <h2 class="mt-3 max-w-3xl text-2xl font-semibold tracking-tight outline-none md:text-3xl">{{ rec.title }}</h2>
-              <p class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
-                <span class="flex items-center gap-2"><app-icon name="calendar" className="h-4 w-4" />Raised {{ stamp(firstEvent(rec)?.at) }}</span>
-                <span class="flex items-center gap-2"><app-icon name="users" className="h-4 w-4" />{{ rec.raisedBy.name }}</span>
-              </p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <span [class]="pillClass(rec.status, false)"><span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ rec.status }}</span>
-              <span [class]="pillClass(rec.priority, true)"><span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ rec.priority }} priority</span>
+              <p class="font-mono text-xs font-semibold text-[#6B1D2F]">{{ rec.id }}</p>
+              <h2 class="mt-1 text-xl font-semibold tracking-tight text-slate-900">{{ rec.title }}</h2>
+              <p class="mt-2 text-sm leading-6 text-slate-700">{{ rec.description }}</p>
             </div>
           </div>
+
+          <dl class="mt-5 grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt class="text-xs font-medium text-slate-500">Machine</dt>
+              <dd class="mt-1 font-mono text-sm font-semibold text-slate-900">{{ rec.machine }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs font-medium text-slate-500">Category</dt>
+              <dd class="mt-1 text-sm font-semibold text-slate-900">{{ rec.category }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs font-medium text-slate-500">Raised By</dt>
+              <dd class="mt-1 text-sm font-semibold text-slate-900">{{ rec.raisedBy.name }} <span class="font-mono text-xs font-normal text-slate-500">({{ rec.raisedBy.id }})</span></dd>
+            </div>
+            <div>
+              <dt class="text-xs font-medium text-slate-500">Created / Updated</dt>
+              <dd class="mt-1 text-sm font-semibold text-slate-900">
+                {{ (lastEvent(rec)?.at || firstEvent(rec)?.at) ? stamp(lastEvent(rec)?.at || firstEvent(rec)?.at) : (firstEvent(rec)?.legacyTime || 'Not recorded') }}
+              </dd>
+            </div>
+          </dl>
         </section>
 
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          @for (kpi of detailKpis(rec); track kpi[0]) {
-            <section [class]="panelCls + ' p-4 md:p-5'">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-sm font-medium text-slate-600">{{ kpi[0] }}</p>
-                <span class="rounded-xl bg-[#f8edf2] p-2 text-[#7d344c]"><app-icon [name]="kpi[2]" className="h-4 w-4" /></span>
-              </div>
-              <p class="mt-4 break-words text-xl font-semibold tracking-tight md:text-2xl">{{ kpi[1] }}</p>
-              <p class="mt-2 text-xs leading-5 text-slate-600">{{ kpi[3] }}</p>
-            </section>
-          }
-        </div>
-
-        <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,0.44fr)]">
-          <div class="min-w-0 space-y-5">
-            <section [class]="panelCls + ' p-5 md:p-6'">
-              <h3 class="flex items-center gap-2 text-lg font-semibold">
-                <app-icon name="log" className="h-5 w-5 text-[#7d344c]" />
-                {{ rec.category === 'Complaint' ? 'Complaint details' : 'Activity details' }}
-              </h3>
-              <p class="mt-4 text-sm leading-7 text-slate-700">{{ rec.description }}</p>
-              <dl class="mt-5 grid gap-x-5 gap-y-4 border-t border-[#eee7ec] pt-5 sm:grid-cols-2">
-                @for (entry of detailMeta(rec); track entry[0]) {
-                  <div class="min-w-0">
-                    <dt class="text-xs font-medium text-slate-600">{{ entry[0] }}</dt>
-                    <dd class="mt-1.5 break-words text-sm font-semibold text-slate-800">{{ entry[1] }}</dd>
-                  </div>
-                }
-              </dl>
-              @if (firstEvent(rec)?.photos?.length) {
-                <div class="mt-5 border-t border-[#eee7ec] pt-5">
-                  <h4 class="mb-3 text-sm font-semibold">Original attachments</h4>
-                  <div class="flex flex-wrap gap-3">
-                    @for (photo of firstEvent(rec)?.photos || []; track photo.id) {
-                      <button
-                        type="button"
-                        (click)="preview.set({ photo, event: firstEvent(rec)! })"
-                        [attr.aria-label]="'Enlarge ' + photo.name"
-                        class="group w-full max-w-[240px] overflow-hidden rounded-xl border border-[#e8dde3] bg-white text-left shadow-sm transition hover:border-[#b78094] hover:shadow-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
-                      >
-                        <span class="relative block overflow-hidden">
-                          <img [src]="photo.src" [alt]="photo.name" class="h-28 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-                          <span class="absolute bottom-2 right-2 rounded-lg bg-white p-1.5 text-[#6B1D2F] shadow-sm">
-                            <app-icon name="eye" className="h-4 w-4" />
-                          </span>
-                        </span>
-                        <span class="block p-3">
-                          <strong class="block text-sm font-semibold">{{ photo.name }}</strong>
-                          <span class="mt-1.5 block text-xs text-slate-600">Uploaded by {{ firstEvent(rec)!.actor.name }}</span>
-                          <span class="mt-1 block text-xs text-slate-600">{{ stamp(firstEvent(rec)!.at) }}</span>
-                        </span>
-                      </button>
-                    }
-                  </div>
-                </div>
-              }
-            </section>
-
-            <section [class]="panelCls + ' overflow-hidden'">
-              <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee7ec] p-5 md:px-6">
-                <h3 class="flex items-center gap-2 text-lg font-semibold">
-                  <app-icon name="clock" className="h-5 w-5 text-[#7d344c]" />
-                  Activity Timeline
-                </h3>
-                <span class="text-xs text-slate-600">
-                  {{ recordedEvents(rec).length }} recorded · {{ rec.events.length - recordedEvents(rec).length }} pending
+        <!-- Clean Timeline Card -->
+        <section [class]="panelCls + ' overflow-hidden'">
+          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
+            <h3 class="text-sm font-semibold text-slate-900">Timeline</h3>
+            <span class="text-xs font-medium text-slate-500">{{ recordedEvents(rec).length }} / {{ rec.events.length }} completed</span>
+          </header>
+          <ol [attr.aria-label]="'Work history for ' + rec.id" class="divide-y divide-slate-100">
+            @for (event of rec.events; track event.title + '-' + $index; let i = $index) {
+              @let pending = event.phase === 'pending';
+              @let current = event.phase === 'current';
+              <li class="flex items-start gap-3.5 px-5 py-4">
+                <span
+                  [class]="
+                    'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ' +
+                    (pending ? 'border-dashed border-slate-300 bg-white text-slate-500' : current ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-800')
+                  "
+                >
+                  {{ pad(i + 1) }}
                 </span>
-              </header>
-              <ol [attr.aria-label]="'Chronological work history for ' + rec.id" class="p-4 md:p-6">
-                @for (event of rec.events; track event.title + '-' + $index; let i = $index) {
-                  @let pending = event.phase === 'pending';
-                  @let current = event.phase === 'current';
-                  <li class="relative grid grid-cols-[32px_minmax(0,1fr)] gap-3 pb-6 last:pb-0 md:grid-cols-[40px_minmax(0,1fr)] md:gap-4">
-                    @if (i < rec.events.length - 1) {
-                      <span
-                        aria-hidden="true"
-                        [class]="'absolute bottom-0 left-[15px] top-9 w-px md:left-[19px] ' + (pending ? 'border-l border-dashed border-slate-300' : 'bg-[#e6d5dd]')"
-                      ></span>
-                    }
-                    <span
-                      [class]="
-                        'relative z-10 flex h-8 w-8 items-center justify-center rounded-full border text-xs font-semibold md:h-10 md:w-10 ' +
-                        (pending ? 'border-dashed border-slate-300 bg-white text-slate-600' : current ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white ring-4 ring-[#f5e8ed]' : 'border-emerald-200 bg-emerald-50 text-emerald-800')
-                      "
-                    >
-                      {{ pad(i + 1) }}
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="text-sm font-semibold text-slate-900">{{ event.title }}</h4>
+                    <span class="text-xs text-slate-500">
+                      {{ pending ? 'Pending' : event.at ? stamp(event.at) : (event.legacyTime || '—') }}
                     </span>
-                    <article
-                      [class]="
-                        'min-w-0 rounded-2xl border p-4 md:p-5 ' +
-                        (pending ? 'border-dashed border-slate-200 bg-slate-50/70' : current ? 'border-[#d8b7c5] bg-linear-to-br from-white to-[#fdf6f9] shadow-sm' : 'border-[#eae3e8] bg-white')
-                      "
-                    >
-                      <div class="flex flex-wrap items-start justify-between gap-2">
-                        <h4 class="text-base font-semibold">{{ event.title }}</h4>
-                        <span
-                          [class]="
-                            'rounded-full px-2 py-1 text-xs font-medium ' +
-                            (pending ? 'bg-slate-100 text-slate-600' : current ? 'bg-[#f4e2e9] text-[#6B1D2F]' : 'bg-emerald-50 text-emerald-800')
-                          "
-                        >
-                          {{ pending ? 'Pending' : current ? 'In progress' : 'Completed' }}
-                        </span>
-                      </div>
-                      <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-2.5">
-                          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e7d5de] bg-[#faf2f6] text-xs font-semibold text-[#78344b]">
-                            {{ actorInitials(event.actor.name) }}
-                          </span>
-                          <div>
-                            <p class="text-sm font-semibold">{{ event.actor.name }}</p>
-                            <p class="text-xs text-slate-600">{{ pending ? 'Assigned ' + event.actor.role : event.actor.role }}</p>
-                          </div>
-                        </div>
-                        <p class="text-xs leading-5 text-slate-600">
-                          {{ pending ? 'Awaiting activity · no timestamp' : event.at ? stamp(event.at) : (event.legacyTime || 'Time not recorded') + ' · date not recorded' }}
-                        </p>
-                      </div>
-                      <p class="mt-4 text-sm leading-6 text-slate-700">{{ event.description }}</p>
-                      @if (event.from || event.to) {
-                        <div class="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-[#faf7f9] px-3 py-2 text-xs font-medium text-slate-700">
-                          <span class="text-slate-600">Status</span>
-                          @if (event.from) {
-                            <span>{{ event.from }}</span>
-                          }
-                          @if (event.from && event.to) {
-                            <app-icon name="arrow" className="h-3.5 w-3.5 text-[#8a4a61]" />
-                          }
-                          @if (event.to) {
-                            <strong class="font-semibold text-[#6B1D2F]">{{ event.to }}</strong>
-                          }
-                        </div>
-                      }
-                      @if (event.photos?.length) {
-                        <div class="mt-4 flex flex-wrap gap-3">
-                          @for (photo of event.photos || []; track photo.id) {
-                            <button
-                              type="button"
-                              (click)="preview.set({ photo, event })"
-                              class="group w-full max-w-[240px] overflow-hidden rounded-xl border border-[#e8dde3] bg-white text-left shadow-sm transition hover:border-[#b78094] hover:shadow-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
-                            >
-                              <span class="relative block overflow-hidden">
-                                <img [src]="photo.src" [alt]="photo.name" class="h-28 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-                                <span class="absolute bottom-2 right-2 rounded-lg bg-white p-1.5 text-[#6B1D2F] shadow-sm">
-                                  <app-icon name="eye" className="h-4 w-4" />
-                                </span>
-                              </span>
-                              <span class="block p-3">
-                                <strong class="block text-sm font-semibold">{{ photo.name }}</strong>
-                                <span class="mt-1.5 block text-xs text-slate-600">Uploaded by {{ event.actor.name }}</span>
-                                <span class="mt-1 block text-xs text-slate-600">{{ stamp(event.at) }}</span>
-                              </span>
-                            </button>
-                          }
-                        </div>
-                      }
-                    </article>
-                  </li>
-                }
-              </ol>
-            </section>
-          </div>
-
-          <aside class="min-w-0 space-y-5 xl:sticky xl:top-5">
-            <section [class]="panelCls + ' p-5'">
-              <h3 class="font-semibold">Workflow overview</h3>
-              <div class="mt-5 flex gap-3">
-                <span class="mt-1 flex w-3 flex-col items-center">
-                  <span class="h-2.5 w-2.5 rounded-full bg-[#8c4b63]"></span>
-                  <span class="my-1 h-12 w-px bg-[#e6d5dd]"></span>
-                  <span [class]="'h-2.5 w-2.5 rounded-full ' + (isResolved(rec) ? 'bg-emerald-600' : 'bg-amber-600')"></span>
-                </span>
-                <div class="space-y-5">
-                  <div>
-                    <p class="text-xs text-slate-600">Created</p>
-                    <p class="mt-1 text-sm font-medium">{{ stamp(firstEvent(rec)?.at) }}</p>
                   </div>
-                  <div>
-                    <p class="text-xs text-slate-600">Last updated</p>
-                    <p class="mt-1 text-sm font-medium">{{ stamp(lastEvent(rec)?.at) }}</p>
-                  </div>
-                </div>
-              </div>
-              <dl class="mt-5 space-y-3 border-t border-[#eee7ec] pt-4">
-                <div class="flex justify-between gap-3 text-sm"><dt class="text-slate-600">Reference</dt><dd class="font-semibold">{{ rec.id }}</dd></div>
-                <div class="flex justify-between gap-3 text-sm"><dt class="text-slate-600">Machine</dt><dd class="font-semibold">{{ rec.machine }}</dd></div>
-                <div class="flex justify-between gap-3 text-sm"><dt class="text-slate-600">Category</dt><dd class="font-semibold">{{ rec.category }}</dd></div>
-              </dl>
-            </section>
-
-            <section [class]="panelCls + ' p-5'">
-              <h3 class="font-semibold">People involved</h3>
-              <ul class="mt-4 space-y-4">
-                @for (person of peopleInvolved(rec); track person.id) {
-                  <li class="flex items-start gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f8edf3] text-[#7d344c]">
-                      <app-icon name="users" className="h-4 w-4" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="text-sm font-semibold">{{ person.name }}</p>
-                      <p class="mt-1 text-xs text-slate-600">{{ person.role }}</p>
-                      <p class="mt-1 break-words font-mono text-xs text-slate-600">{{ person.id }}</p>
+                  <p class="text-xs font-medium text-slate-600">{{ event.actor.name }} · {{ event.actor.role }}</p>
+                  <p class="text-sm text-slate-700">{{ event.description }}</p>
+                  @if (event.from || event.to) {
+                    <div class="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 border border-slate-200">
+                      @if (event.from) { <span>{{ event.from }}</span> }
+                      @if (event.from && event.to) { <app-icon name="arrow" className="h-3 w-3 text-[#6B1D2F]" /> }
+                      @if (event.to) { <strong class="text-[#6B1D2F]">{{ event.to }}</strong> }
                     </div>
-                  </li>
-                }
-              </ul>
-            </section>
-          </aside>
-        </div>
+                  }
+                  @if (event.photos?.length) {
+                    <div class="flex flex-wrap gap-2 pt-1">
+                      @for (photo of event.photos || []; track photo.id) {
+                        <button
+                          type="button"
+                          (click)="preview.set({ photo, event })"
+                          [attr.aria-label]="'Preview ' + photo.name"
+                          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#6B1D2F] transition hover:border-[#6B1D2F] hover:bg-[#fcf6f8]"
+                        >
+                          <app-icon name="eye" className="h-3.5 w-3.5" />
+                          <span>{{ photo.name }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+        </section>
 
         @if (preview(); as prev) {
           <app-dialog [title]="prev.photo.name" [wide]="true" (close)="preview.set(null)">
             <img [src]="prev.photo.src" [alt]="prev.photo.name" class="max-h-[65vh] w-full rounded-2xl bg-slate-50 object-contain" />
             <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p class="text-sm font-semibold">Uploaded by {{ prev.event.actor.name }}</p>
-                <p class="mt-1 text-sm text-slate-600">{{ stamp(prev.event.at) }} · {{ prev.event.title }}</p>
-                <p class="mt-2 text-xs text-slate-600">Illustrative AI-generated demonstration photograph, not clinical evidence.</p>
-              </div>
+              <p class="text-sm text-slate-700">{{ prev.event.actor.name }} · {{ stamp(prev.event.at) }}</p>
               <a [href]="prev.photo.src" [download]="rec.id + '-' + prev.photo.id + '.png'" [class]="btnCls">
-                <app-icon name="arrow" className="h-4 w-4" />
-                Download Photo
+                <app-icon name="download" className="h-4 w-4" />
+                Download
               </a>
             </div>
           </app-dialog>
@@ -1598,13 +1704,13 @@ export class UsersPageComponent {
               <h2 class="font-semibold">Recent audit activity</h2>
               <p class="mt-1 text-sm text-slate-600">{{ visible().length }} records</p>
             </div>
-            <div class="flex flex-wrap gap-3">
-              <input
-                aria-label="Search audit activity"
+            <div class="flex flex-wrap items-center gap-2.5">
+              <app-search-expand
+                ariaLabel="Search audit activity"
                 placeholder="Search activity, reference, user or machine..."
-                [class]="inputCls + ' max-w-xs'"
-                [ngModel]="state.search()"
-                (ngModelChange)="state.search.set($event)"
+                expandedClass="w-60 sm:w-72"
+                [value]="state.search()"
+                (valueChange)="state.search.set($event)"
               />
               <select
                 aria-label="Filter audit status"
@@ -1620,46 +1726,40 @@ export class UsersPageComponent {
           </div>
 
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[720px] text-center text-sm">
-              <thead class="border-y border-slate-200 bg-slate-50 text-xs text-slate-600">
+            <table class="w-full min-w-[780px] table-fixed text-left text-sm">
+              <thead class="border-y border-slate-200 bg-[#f8f5f7] text-xs font-semibold uppercase tracking-wide text-slate-600">
                 <tr>
-                  @for (label of ['TIMESTAMP', 'USER ID', 'ACTIVITY', 'DETAILS']; track label) {
-                    <th class="px-2 py-3 text-center font-medium">{{ label }}</th>
-                  }
+                  <th scope="col" class="w-[18%] whitespace-nowrap px-5 py-3">Timestamp</th>
+                  <th scope="col" class="w-[15%] whitespace-nowrap px-4 py-3">User ID</th>
+                  <th scope="col" class="w-[15%] whitespace-nowrap px-4 py-3">Reference</th>
+                  <th scope="col" class="w-[34%] px-4 py-3">Activity</th>
+                  <th scope="col" class="w-[18%] whitespace-nowrap px-5 py-3 text-center">Status</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody class="divide-y divide-slate-100">
                 @for (record of visible(); track record.id) {
-                  <tr class="border-b border-slate-100 last:border-0">
-                    <td class="px-4 py-4 text-sm text-slate-600">
+                  <tr class="transition-colors hover:bg-[#faf4f6]">
+                    <td class="whitespace-nowrap px-5 py-3.5 text-xs text-slate-600">
                       {{ record.demo ? stamp(record.events[0].at) : record.events[0].legacyTime }}
                     </td>
-                    <td class="px-4 py-4 font-mono text-xs">{{ record.raisedBy.id }}</td>
-                    <td class="px-4 py-4">
-                      <span class="block text-sm font-semibold">{{ record.demo ? record.category : record.title }}</span>
+                    <td class="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-slate-700">{{ record.raisedBy.id }}</td>
+                    <td class="whitespace-nowrap px-4 py-3.5">
                       <a
                         [href]="'#work-history-' + record.id"
                         (click)="$event.preventDefault(); selected.set(record)"
-                        class="mt-1.5 inline-flex min-h-11 items-center rounded font-mono text-sm text-[#6B1D2F] underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
+                        class="font-mono text-xs font-semibold text-[#6B1D2F] underline decoration-[#6B1D2F]/40 underline-offset-4 hover:decoration-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
                       >
-                        {{ record.id }}{{ record.demo ? ' · Demo' : ' · Local' }}
+                        {{ record.id }}
                       </a>
                     </td>
-                    <td class="px-4 py-4">
-                      <div class="flex items-center justify-between gap-3 text-left">
-                        <div class="min-w-0">
-                          <p class="text-sm text-slate-700">{{ record.demo ? record.title : record.description }}</p>
-                          @if (record.demo) {
-                            <div class="mt-2">
-                              <span [class]="pillClass(record.status, false)">
-                                <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
-                                {{ record.status }}
-                              </span>
-                            </div>
-                          }
-                        </div>
-                        <app-icon name="chevron" className="h-4 w-4 shrink-0 rotate-180 text-[#895067]" />
-                      </div>
+                    <td class="truncate px-4 py-3.5 text-sm font-semibold text-slate-900" [title]="record.demo ? record.category : record.title">
+                      {{ record.demo ? record.category : record.title }}
+                    </td>
+                    <td class="whitespace-nowrap px-5 py-3.5 text-center">
+                      <span [class]="pillClass(record.status, false)">
+                        <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                        {{ record.status }}
+                      </span>
                     </td>
                   </tr>
                 }
@@ -1673,7 +1773,7 @@ export class UsersPageComponent {
               <h3 class="mt-3 font-semibold">No matching activity</h3>
               <p class="mt-2 text-sm text-slate-600">Try another search or status.</p>
               <button type="button" [class]="btnCls + ' mt-4'" (click)="state.search.set(''); statusFilter.set('All statuses')">
-                Clear filters
+                Clear
               </button>
             </div>
           }
@@ -1730,7 +1830,7 @@ export class AuditWorkHistoryComponent {
 
   readonly visible = computed(() => {
     const st = this.statusFilter();
-    const q = this.state.search().toLowerCase();
+    const q = this.state.search().trim().toLowerCase();
     return this.entries().filter(
       record =>
         (st === 'All statuses' || record.status === st) &&
@@ -1809,7 +1909,8 @@ export class AuditWorkHistoryComponent {
       .filter((r, i, a) => a.indexOf(r) === i)
       .join(' · ');
     return [
-      ['Activities / People', `${recEvents.length}/${people.length}`, 'users', `${rec.events.length - recEvents.length} pending steps · ${rolesSummary}`],
+      ['Activities', String(recEvents.length), 'log', `${rec.events.length - recEvents.length} pending steps`],
+      ['People involved', String(people.length), 'users', rolesSummary || 'Care team'],
       ['Time to resolve', duration, 'clock', resolved ? 'Raised to resolution' : 'Workflow not completed'],
       ['Current status', rec.status, 'shield', `${photoCount} supporting photographs`],
     ];
@@ -1948,7 +2049,7 @@ export class AuditWorkHistoryComponent {
           }
           <button [class]="primaryCls">
             <app-icon name="check" />
-            Save Clinical SOP Configuration
+            Save
           </button>
         </div>
       </form>

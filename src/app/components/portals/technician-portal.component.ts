@@ -35,7 +35,9 @@ import { MonthYearSelectorsComponent } from '../shared/clean-scheduling-calendar
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
 import { PhotoProofComponent, UploadControlComponent } from '../shared/photo-proof.component';
+import { SearchExpandComponent } from '../shared/search-expand.component';
 import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
+import { OpdActionTableComponent } from './clinical-worklist.component';
 
 @Component({
   selector: 'app-machine-access-requests',
@@ -71,7 +73,7 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
             }
             <div class="flex justify-end gap-2">
               <button type="button" [class]="btnCls" (click)="requestOpen.set(false)">Close</button>
-              <button [disabled]="!canSend()" [class]="primaryCls">Send to Admin</button>
+              <button [disabled]="!canSend()" [class]="primaryCls">Send</button>
             </div>
           </form>
         </app-dialog>
@@ -91,7 +93,7 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
               @if (req.status === 'Pending') {
                 <div class="mt-3 flex gap-2">
                   <button type="button" [class]="primaryCls" (click)="approveRequest(req)">
-                    Approve {{ req.action }}
+                    Approve
                   </button>
                   <button type="button" [class]="btnCls" (click)="rejectRequest(req)">Reject</button>
                 </div>
@@ -233,10 +235,11 @@ export class MachineAccessRequestsComponent {
                   <td class="px-4 py-4">
                     <button
                       type="button"
-                      class="min-h-11 rounded font-medium text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
+                      class="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:ring-2 focus-visible:ring-[#6B1D2F]"
                       (click)="state.openClinicalPatientByKey(slot.uhid)"
                     >
-                      {{ slot.patient }} ({{ slot.uhid }})
+                      <span class="font-semibold">{{ slot.patient }}</span>
+                      <span class="font-mono text-xs text-[#6B1D2F]/90">{{ slot.uhid }}</span>
                     </button>
                   </td>
                   <td class="px-4 py-4">
@@ -273,12 +276,12 @@ export class MachineAccessRequestsComponent {
         @if (machine4().status === 'IN-SESSION') {
           <button type="button" [class]="primaryCls + ' w-full'" (click)="finishDialysis()">
             <app-icon name="stop" />
-            3. Finish Dialysis & Lock Machine
+            Finish & Lock
           </button>
         } @else if (machine4().status === 'READY' && state.patientCalled()) {
           <button type="button" [class]="primaryCls + ' w-full'" [disabled]="!canTreat()" (click)="startDialysis()">
             <app-icon name="play" />
-            2. Start Dialysis
+            Start
           </button>
         } @else {
           <button
@@ -288,13 +291,13 @@ export class MachineAccessRequestsComponent {
             (click)="callPatient()"
           >
             <app-icon [name]="machine4().status === 'READY' ? 'call' : 'lock'" />
-            {{ machine4().status === 'READY' ? '1. Call Patient to Couch' : 'Machine Locked · Awaiting Doctor Unlock' }}
+            {{ machine4().status === 'READY' ? 'Call Patient' : 'Locked' }}
           </button>
         }
 
         @if (machine4().status === 'HOLD') {
           <button type="button" [class]="btnCls + ' mt-3 w-full'" (click)="state.go('Cleaning Submission')">
-            Open Cleaning Submission
+            Cleaning
             <app-icon name="arrow" />
           </button>
         }
@@ -437,7 +440,7 @@ export class TechnicianMyMachineComponent {
       <section class="mx-auto max-w-5xl space-y-4">
         <button type="button" [class]="btnCls" (click)="preview.set(null)">
           <app-icon name="chevron" className="h-4 w-4" />
-          Back to cleaning submission
+          Back
         </button>
         <article [class]="panelCls + ' overflow-hidden'">
           <header class="bg-[#6B1D2F] p-5 text-white">
@@ -517,7 +520,6 @@ export class TechnicianMyMachineComponent {
                       <th scope="col" class="px-5 py-2.5">Machine</th>
                       <th scope="col" class="px-4 py-2.5">Bay &amp; Pool</th>
                       <th scope="col" class="px-4 py-2.5">WC Status</th>
-                      <th scope="col" class="px-4 py-2.5">Photos</th>
                       <th scope="col" class="px-5 py-2.5 text-right">Action</th>
                     </tr>
                   </thead>
@@ -543,9 +545,6 @@ export class TechnicianMyMachineComponent {
                             </span>
                           }
                         </td>
-                        <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                          {{ wcSubmissionPhotoCount(id) }} uploaded
-                        </td>
                         <td class="whitespace-nowrap px-5 py-3 text-right">
                           <button
                             type="button"
@@ -556,7 +555,7 @@ export class TechnicianMyMachineComponent {
                                 : 'cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#6B1D2F] hover:text-[#6B1D2F]'
                             "
                           >
-                            {{ wcRun.submissions[id] ? 'View Submission' : activeWcMachineId() === id ? 'Selected' : 'Upload Images' }}
+                            {{ wcRun.submissions[id] ? 'View' : activeWcMachineId() === id ? 'Selected' : 'Upload' }}
                           </button>
                         </td>
                       </tr>
@@ -679,7 +678,7 @@ export class TechnicianMyMachineComponent {
                       (click)="submitWcMachine(selId)"
                       [class]="(wcDraftForMachine(selId).length ? primaryCls : btnCls) + ' w-full'"
                     >
-                      Submit Weekly Cleaning Images to Quality ({{ wcDraftForMachine(selId).length }} photo(s))
+                      Submit
                       <app-icon name="arrow" className="h-4 w-4" />
                     </button>
                   }
@@ -820,7 +819,7 @@ export class TechnicianMyMachineComponent {
         </fieldset>
 
         <button [disabled]="locked() || !complete() || sent()" [class]="(!locked() && complete() && !sent() ? primaryCls : btnCls) + ' w-full'">
-          {{ sent() ? 'Submitted · Review Cleaning' : 'Submit Cleaning Evidence' }}
+          {{ sent() ? 'Submitted' : 'Submit' }}
           <app-icon name="arrow" className="h-4 w-4" />
         </button>
       </form>
@@ -1266,7 +1265,7 @@ export class MachineScheduleComponent {
 @Component({
   selector: 'app-technician-patient-queue',
   standalone: true,
-  imports: [FormsModule, IconComponent, ClinicalStatusComponent, ClinicalPatientDetailComponent],
+  imports: [FormsModule, IconComponent, OpdActionTableComponent, ClinicalPatientDetailComponent, SearchExpandComponent],
   template: `
     @if (selectedPatient(); as pat) {
       <app-clinical-patient-detail
@@ -1280,7 +1279,7 @@ export class MachineScheduleComponent {
       />
     } @else {
       <div class="space-y-4">
-        <div aria-label="Technician pending form summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div aria-label="Technician pending form summaries" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
           @for (tile of kpiTiles(); track tile.key) {
             <button
               type="button"
@@ -1288,14 +1287,14 @@ export class MachineScheduleComponent {
               (click)="toggleSectionFilter(tile.key)"
               [class]="
                 panelCls +
-                ' flex min-h-28 cursor-pointer flex-col justify-between gap-3 p-4 text-left transition focus-visible:ring-2 focus-visible:ring-[#6B1D2F] ' +
+                ' flex min-h-24 cursor-pointer flex-col justify-between gap-2 p-3.5 text-left transition focus-visible:ring-2 focus-visible:ring-[#6B1D2F] ' +
                 (sectionFilter() === tile.key ? 'border-[#6B1D2F] bg-[#fcf6f8] ring-1 ring-[#6B1D2F]' : 'hover:border-[#d7bcc6]')
               "
             >
               <span class="flex items-center justify-between gap-2">
-                <span class="text-sm font-medium text-slate-600">{{ tile.label }}</span>
-                <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
-                  <app-icon [name]="tile.icon" className="h-4 w-4" />
+                <span class="text-xs font-medium leading-4 text-slate-600">{{ tile.label }}</span>
+                <span [class]="'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
+                  <app-icon [name]="tile.icon" className="h-3.5 w-3.5" />
                 </span>
               </span>
               <span class="text-2xl font-semibold text-slate-900">{{ tile.count }}</span>
@@ -1311,80 +1310,24 @@ export class MachineScheduleComponent {
                 {{ visible().length }} {{ visible().length === 1 ? 'patient' : 'patients' }}
               </span>
             </div>
-            <input
-              aria-label="Search technician patient queue"
+            <app-search-expand
+              ariaLabel="Search technician patient queue"
               placeholder="Search patient, UHID, or machine..."
-              [class]="inputCls + ' md:w-72'"
-              [ngModel]="query()"
-              (ngModelChange)="query.set($event)"
+              expandedClass="w-56 sm:w-72"
+              [value]="query()"
+              (valueChange)="query.set($event)"
             />
           </div>
 
-          <div class="overflow-x-auto">
-            <table class="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm [&_thead]:bg-[#f8f5f7] [&_th]:border-b [&_th]:border-[#e9e3e7] [&_th]:px-4 [&_th]:py-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-slate-600 [&_td]:border-b [&_td]:border-slate-100 [&_td]:px-4 [&_td]:py-3.5">
-              <caption class="sr-only">Patients whose technician clinical form sections are incomplete</caption>
-              <thead>
-                <tr>
-                  <th scope="col">UHID / Patient</th>
-                  <th scope="col">Doctor / Assigned Machine</th>
-                  <th scope="col">Session Status</th>
-                  <th scope="col">Pending Tech Sections</th>
-                  <th scope="col" class="text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (p of visible(); track p.id) {
-                  <tr class="transition-colors hover:bg-[#faf4f6]">
-                    <td>
-                      <button
-                        type="button"
-                        (click)="selectedId.set(p.id)"
-                        class="cursor-pointer text-left text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 hover:decoration-[#6B1D2F]"
-                      >
-                        <div class="font-mono text-xs font-semibold">{{ p.uhid || p.id }}</div>
-                        <div class="font-semibold">{{ p.name }}</div>
-                      </button>
-                      <div class="mt-0.5 text-xs text-slate-500">{{ p.age ? p.age + 'y · ' + p.sex : p.phone }}</div>
-                    </td>
-                    <td>
-                      <div class="font-medium text-slate-800">{{ p.doctor || 'Assigned Consultant' }}</div>
-                      <div class="mt-0.5 text-xs text-slate-500">{{ machineSummary(p) }}</div>
-                    </td>
-                    <td>
-                      <app-clinical-status [status]="p.status" />
-                    </td>
-                    <td>
-                      <div class="flex flex-wrap gap-1.5">
-                        @for (sec of pendingSections(p); track sec) {
-                          <span class="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                            {{ sec }}
-                          </span>
-                        }
-                      </div>
-                    </td>
-                    <td class="whitespace-nowrap text-right">
-                      <button
-                        type="button"
-                        (click)="selectedId.set(p.id)"
-                        class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D2F] px-3.5 text-xs font-semibold text-white transition hover:bg-[#521422]"
-                      >
-                        Fill Form
-                        <app-icon name="arrow" className="h-3.5 w-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+          <app-opd-action-table [records]="visible()" [showFormStatus]="true" (openPatient)="selectedId.set($event)" />
 
           @if (!visible().length) {
             <p class="p-8 text-center text-sm text-slate-600">
-              {{ pendingRecords().length ? 'No pending patients match the selected filter.' : 'All active patient technician form sections are filled.' }}
+              {{ pendingRecords().length ? 'No machine-assigned patients match the selected filter.' : 'No machine-assigned patients have unfilled technician sections.' }}
             </p>
           }
           <p class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-            Showing {{ visible().length }} of {{ pendingRecords().length }} patients with unfilled technician sections
+            Showing {{ visible().length }} of {{ pendingRecords().length }} machine-assigned patients with unfilled technician sections
           </p>
         </section>
       </div>
@@ -1403,7 +1346,9 @@ export class TechnicianPatientQueueComponent {
   readonly selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
 
   readonly pendingRecords = computed(() =>
-    this.state.clinicalRecords().filter(p => p.status !== 'Completed' && pendingTechnicianFormSections(p).length > 0)
+    this.state
+      .clinicalRecords()
+      .filter(p => p.status !== 'Completed' && this.hasAssignedMachine(p) && pendingTechnicianFormSections(p).length > 0)
   );
 
   readonly kpiTiles = computed(() => {
@@ -1426,6 +1371,12 @@ export class TechnicianPatientQueueComponent {
       return `${p.name} ${p.id} ${p.uhid || ''} ${this.machineSummary(p)}`.toLowerCase().includes(q);
     });
   });
+
+  hasAssignedMachine(p: ClinicalRecord): boolean {
+    if (p.assignedMachineId) return true;
+    if (/HD-?\d+/i.test(p.schedule || p.sessionId || '')) return true;
+    return this.state.bookings().some(b => b.patient === p.name && Boolean(b.machine));
+  }
 
   pendingSections(p: ClinicalRecord): string[] {
     return pendingTechnicianFormSections(p);
