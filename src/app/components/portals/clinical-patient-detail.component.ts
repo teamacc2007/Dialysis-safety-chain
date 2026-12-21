@@ -18,6 +18,8 @@ import {
   PrescribedMedication,
   TechnicianFormData,
   Booking as BookingType,
+  calculateMedicationQuantity,
+  formatDateDDMMYYYY,
   isInpatientRecord,
   isIntradialyticSectionOpen,
   isPostDialyticSectionOpen,
@@ -141,6 +143,28 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
           <h2 class="text-2xl font-semibold outline-none">{{ patient().name }}</h2>
           <span class="rounded-lg bg-white px-3 py-1 font-mono text-sm text-[#6B1D2F]">{{ patient().id }}</span>
           <app-clinical-status [status]="patient().status" />
+          <span
+            [class]="
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ' +
+              (patient().nurseForm?.status === 'submitted'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : patient().nurseForm?.lastSavedAt
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-white/30 bg-white/15 text-white')
+            "
+          >
+            <span
+              [class]="
+                'h-1.5 w-1.5 rounded-full ' +
+                (patient().nurseForm?.status === 'submitted'
+                  ? 'bg-emerald-600'
+                  : patient().nurseForm?.lastSavedAt
+                    ? 'bg-amber-500'
+                    : 'bg-white/70')
+              "
+            ></span>
+            Form: {{ patient().nurseForm?.status === 'submitted' ? 'Submitted' : patient().nurseForm?.lastSavedAt ? 'Saved' : 'Not Started' }}
+          </span>
           @if (patient().pathway === 'Emergency') {
             <span class="rounded-full border border-red-200 bg-red-600 px-3 py-1 text-xs font-bold tracking-wide text-white shadow-xs">
               EMERGENCY
@@ -290,7 +314,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
             <h3 class="mb-3 text-lg font-semibold">Next Clinical Action</h3>
             @if (isDoctor()) {
               @if (patient().status === 'New Consultation') {
-                <p class="text-sm text-slate-700">New Consultation Intake. Prescribe the required reports in the Reports &amp; Documents tab.</p>
+                <p class="text-sm text-slate-700">New Consultation Intake. Prescribe the required reports in the Reports and medicines tab.</p>
                 <button type="button" [class]="primaryCls + ' mt-4'" (click)="tab.set(2)">
                   <app-icon name="plus" />Prescribe
                 </button>
@@ -326,7 +350,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
                 </div>
               } @else {
                 <p class="text-sm text-slate-700">
-                  Doctor has prescribed {{ prescribed().length }} investigations. Upload each document in Reports &amp; Documents.
+                  Doctor has prescribed {{ prescribed().length }} investigations. Upload each document in Reports and medicines.
                 </p>
                 <button type="button" [class]="primaryCls + ' mt-4'" (click)="tab.set(2)">Upload</button>
               }
@@ -507,7 +531,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
         <section [class]="cardCls">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 class="text-lg font-semibold">Reports &amp; Documents</h3>
+              <h3 class="text-lg font-semibold">Reports and medicines</h3>
               <p class="mt-1 text-sm text-slate-600">
                 {{
                   prescribed().length
@@ -705,90 +729,281 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
 
         <section [class]="cardCls" aria-labelledby="prescribed-medications-heading">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 id="prescribed-medications-heading" class="text-lg font-semibold">Prescribed Medications</h3>
-              <p class="mt-1 text-sm text-slate-600">
-                {{ selectedMedicationsCount() }} of {{ medications().length }} medications prescribed
-              </p>
-            </div>
-            @if (!isDoctor()) {
-              <span class="rounded-full border border-[#e5dfe2] bg-[#faf6f7] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
-                Read-only
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h3 id="prescribed-medications-heading" class="text-lg font-semibold text-slate-900">Prescribed Medications</h3>
+              <span class="rounded-full border border-[#e8d5dc] bg-[#faf2f5] px-2.5 py-0.5 text-xs font-semibold text-[#6B1D2F]">
+                {{ activeMedicationCount() }} {{ activeMedicationCount() === 1 ? 'medicine' : 'medicines' }}
               </span>
-            }
+              @if (totalMedicationQuantity() > 0) {
+                <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums">
+                  Total Qty: {{ totalMedicationQuantity() }}
+                </span>
+              }
+            </div>
+            <div class="flex items-center gap-2">
+              @if (!isDoctor()) {
+                <span class="rounded-full border border-[#e5dfe2] bg-[#faf6f7] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
+                  Read-only
+                </span>
+              }
+              @if (medications().length) {
+                <button type="button" [class]="btnCls" (click)="openMedicationOverview(false)">
+                  <app-icon name="eye" className="h-4 w-4" />
+                  View
+                </button>
+              }
+            </div>
           </div>
 
-          <div class="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-            @for (med of medications(); track med.name) {
-              <label
-                [class]="
-                  'flex min-h-11 items-center gap-3 px-4 py-2.5 text-sm transition-colors ' +
-                  (isDoctor() ? 'cursor-pointer hover:bg-[#faf6f7]' : 'cursor-default bg-slate-50/40')
-                "
-              >
-                <input
-                  type="checkbox"
-                  [attr.aria-label]="med.name"
-                  [checked]="med.checked"
-                  [disabled]="!isDoctor()"
-                  (change)="toggleMedication(med.name, $any($event.target).checked)"
-                  class="h-4 w-4 shrink-0 accent-[#6B1D2F] disabled:cursor-not-allowed disabled:opacity-70"
-                />
-                <span [class]="'min-w-0 flex-1 break-words font-medium ' + (med.checked ? 'text-[#6B1D2F]' : 'text-slate-800')">
-                  {{ med.name }}
-                </span>
-              </label>
+          <datalist id="common-dialysis-meds">
+            @for (name of commonMedicationOptions; track name) {
+              <option [value]="name"></option>
             }
-          </div>
+          </datalist>
+
+          @if (!medications().length && !isDoctor()) {
+            <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-sm text-slate-500">
+              No medications prescribed yet.
+            </div>
+          } @else {
+            <div class="overflow-x-auto rounded-2xl border border-[#e4dce0] bg-white shadow-[0_2px_12px_-6px_rgba(70,20,36,0.1)]">
+              <table class="w-full min-w-[780px] border-collapse text-sm">
+                <thead>
+                  <tr class="bg-[#faf6f8] text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <th rowspan="2" class="w-14 border-b border-r border-[#e9dfe4] px-3 py-2.5 text-center">S.No</th>
+                    <th rowspan="2" class="min-w-[210px] border-b border-r border-[#e9dfe4] px-3 py-2.5 text-left">Medicine</th>
+                    <th rowspan="2" class="w-32 border-b border-r border-[#e9dfe4] px-3 py-2.5 text-left">Dosage</th>
+                    <th colspan="4" class="border-b border-r border-[#e9dfe4] bg-[#f4eaee] px-2 py-2 text-center text-[#6B1D2F]">Frequency</th>
+                    <th rowspan="2" class="w-20 border-b border-r border-[#e9dfe4] px-2 py-2.5 text-center">Days</th>
+                    <th rowspan="2" class="w-24 border-b border-[#e9dfe4] px-3 py-2.5 text-center">Quantity</th>
+                    @if (isDoctor()) {
+                      <th rowspan="2" class="w-12 border-b border-l border-[#e9dfe4] px-2 py-2.5 text-center"></th>
+                    }
+                  </tr>
+                  <tr class="bg-[#f9f1f4] text-[11px] font-bold uppercase text-[#6B1D2F]">
+                    <th class="w-14 border-b border-r border-[#e9dfe4] px-1.5 py-1.5 text-center" title="Morning">M</th>
+                    <th class="w-14 border-b border-r border-[#e9dfe4] px-1.5 py-1.5 text-center" title="Afternoon">A</th>
+                    <th class="w-14 border-b border-r border-[#e9dfe4] px-1.5 py-1.5 text-center" title="Evening">E</th>
+                    <th class="w-14 border-b border-r border-[#e9dfe4] px-1.5 py-1.5 text-center" title="Night">N</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#efe8ec]">
+                  @for (med of medications(); track $index; let i = $index) {
+                    <tr class="transition-colors hover:bg-[#fdfbfc]">
+                      <td class="border-r border-[#efe8ec] px-3 py-2.5 text-center font-mono text-xs font-semibold text-slate-500">
+                        {{ i + 1 }}
+                      </td>
+                      <td class="border-r border-[#efe8ec] p-2">
+                        @if (isDoctor()) {
+                          <input
+                            type="text"
+                            list="common-dialysis-meds"
+                            [attr.aria-label]="'Medicine ' + (i + 1)"
+                            [ngModel]="med.name"
+                            (ngModelChange)="updateMedicationRow(i, 'name', $event)"
+                            placeholder="Medicine name"
+                            class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
+                          />
+                        } @else {
+                          <span class="px-1 font-medium text-slate-900">{{ med.name }}</span>
+                        }
+                      </td>
+                      <td class="border-r border-[#efe8ec] p-2">
+                        @if (isDoctor()) {
+                          <input
+                            type="text"
+                            [attr.aria-label]="'Dosage ' + (i + 1)"
+                            [ngModel]="med.dosage || ''"
+                            (ngModelChange)="updateMedicationRow(i, 'dosage', $event)"
+                            placeholder="e.g. 500 mg"
+                            class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
+                          />
+                        } @else {
+                          <span class="px-1 text-slate-700">{{ med.dosage || '-' }}</span>
+                        }
+                      </td>
+                      @for (slot of freqSlots; track slot.key) {
+                        <td class="border-r border-[#efe8ec] bg-[#fcf9fa] p-1.5 text-center">
+                          @if (isDoctor()) {
+                            <input
+                              type="number"
+                              min="0"
+                              max="10"
+                              step="0.5"
+                              [attr.aria-label]="slot.label + ' dose ' + (i + 1)"
+                              [ngModel]="med[slot.key] ?? 0"
+                              (ngModelChange)="updateMedicationNumber(i, slot.key, $event)"
+                              class="h-10 w-full rounded-xl border border-slate-200 bg-white px-1 text-center text-sm font-semibold text-slate-900 tabular-nums outline-none transition focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
+                            />
+                          } @else {
+                            <span class="font-semibold text-slate-800 tabular-nums">{{ med[slot.key] ?? 0 }}</span>
+                          }
+                        </td>
+                      }
+                      <td class="border-r border-[#efe8ec] p-1.5 text-center">
+                        @if (isDoctor()) {
+                          <input
+                            type="number"
+                            min="0"
+                            max="365"
+                            step="1"
+                            [attr.aria-label]="'Days ' + (i + 1)"
+                            [ngModel]="med.days ?? 0"
+                            (ngModelChange)="updateMedicationNumber(i, 'days', $event)"
+                            class="h-10 w-full rounded-xl border border-slate-200 bg-white px-1 text-center text-sm font-semibold text-slate-900 tabular-nums outline-none transition focus:border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15"
+                          />
+                        } @else {
+                          <span class="font-semibold text-slate-800 tabular-nums">{{ med.days ?? 0 }}</span>
+                        }
+                      </td>
+                      <td class="px-2 py-2 text-center">
+                        <span class="inline-flex min-w-12 items-center justify-center rounded-xl bg-[#f7ebf0] px-2.5 py-1.5 text-sm font-bold text-[#6B1D2F] tabular-nums">
+                          {{ calcQty(med) }}
+                        </span>
+                      </td>
+                      @if (isDoctor()) {
+                        <td class="border-l border-[#efe8ec] p-1.5 text-center">
+                          <button
+                            type="button"
+                            [attr.aria-label]="'Remove row ' + (i + 1)"
+                            title="Remove"
+                            (click)="removeMedicationRow(i)"
+                            class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 cursor-pointer"
+                          >
+                            <app-icon name="close" className="h-4 w-4" />
+                          </button>
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          @if (medicationError()) {
+            <p role="alert" class="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+              {{ medicationError() }}
+            </p>
+          }
 
           @if (isDoctor()) {
-            <div class="mt-4 space-y-2 border-t border-slate-200 pt-4">
-              @if (!addingMedication()) {
-                <button type="button" [class]="btnCls" (click)="openAddMedication()">
-                  <app-icon name="plus" className="h-4 w-4" />Add
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <button type="button" [class]="btnCls" (click)="addMedicationRow()">
+                <app-icon name="plus" className="h-4 w-4" />
+                Add
+              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  [class]="primaryCls"
+                  [disabled]="!medications().length"
+                  (click)="openMedicationOverview(true)"
+                >
+                  <app-icon name="check" className="h-4 w-4" />
+                  Confirm
                 </button>
-              } @else {
-                <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-                  <div class="min-w-0 flex-1">
-                    <input
-                      #newMedicationInput
-                      type="text"
-                      aria-label="Custom medication name"
-                      maxlength="120"
-                      [ngModel]="newMedication()"
-                      (ngModelChange)="newMedication.set($event); medicationError.set('')"
-                      (keydown.enter)="$event.preventDefault(); addCustomMedication()"
-                      (keydown.escape)="closeAddMedication()"
-                      placeholder="Type custom medication name and press Enter"
-                      [class]="inputCls"
-                    />
-                  </div>
-                  <button type="button" [class]="btnCls" (click)="closeAddMedication()">Done</button>
-                </div>
-                @if (medicationError()) {
-                  <p role="alert" class="text-sm text-red-800">{{ medicationError() }}</p>
-                }
-              }
+              </div>
             </div>
           }
         </section>
+
+        @if (medicationOverviewOpen()) {
+          <app-dialog
+            [title]="medicationConfirmMode() ? 'Confirm Prescription' : 'Prescription Overview'"
+            [wide]="true"
+            (close)="medicationOverviewOpen.set(false)"
+          >
+            <div class="space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e9d8df] bg-[#fcf7f9] px-4 py-3.5">
+                <div>
+                  <p class="text-sm font-bold text-[#6B1D2F]">{{ patient().name }}</p>
+                  <p class="mt-0.5 text-xs text-slate-600">
+                    UHID {{ patient().uhid || patient().id }} · {{ todayLabel() }}
+                  </p>
+                </div>
+                <div class="flex items-center gap-2 text-xs font-semibold">
+                  <span class="rounded-full bg-white px-3 py-1 text-slate-700 ring-1 ring-[#e6d5dc]">
+                    {{ overviewMedications().length }} {{ overviewMedications().length === 1 ? 'medicine' : 'medicines' }}
+                  </span>
+                  <span class="rounded-full bg-[#6B1D2F] px-3 py-1 text-white tabular-nums">
+                    Total Qty: {{ overviewTotalQuantity() }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto rounded-2xl border border-[#e4dce0] bg-white">
+                <table class="w-full min-w-[660px] border-collapse text-sm">
+                  <thead>
+                    <tr class="bg-[#faf6f8] text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      <th rowspan="2" class="w-14 border-b border-r border-[#e9dfe4] px-3 py-2.5 text-center">S.No</th>
+                      <th rowspan="2" class="border-b border-r border-[#e9dfe4] px-3 py-2.5 text-left">Medicine</th>
+                      <th rowspan="2" class="w-32 border-b border-r border-[#e9dfe4] px-3 py-2.5 text-left">Dosage</th>
+                      <th colspan="4" class="border-b border-r border-[#e9dfe4] bg-[#f4eaee] px-2 py-2 text-center text-[#6B1D2F]">Frequency</th>
+                      <th rowspan="2" class="w-20 border-b border-r border-[#e9dfe4] px-2 py-2.5 text-center">Days</th>
+                      <th rowspan="2" class="w-24 border-b border-[#e9dfe4] px-3 py-2.5 text-center">Quantity</th>
+                    </tr>
+                    <tr class="bg-[#f9f1f4] text-[11px] font-bold uppercase text-[#6B1D2F]">
+                      <th class="w-12 border-b border-r border-[#e9dfe4] py-1.5 text-center">M</th>
+                      <th class="w-12 border-b border-r border-[#e9dfe4] py-1.5 text-center">A</th>
+                      <th class="w-12 border-b border-r border-[#e9dfe4] py-1.5 text-center">E</th>
+                      <th class="w-12 border-b border-r border-[#e9dfe4] py-1.5 text-center">N</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#efe8ec]">
+                    @for (med of overviewMedications(); track $index; let i = $index) {
+                      <tr>
+                        <td class="border-r border-[#efe8ec] px-3 py-2.5 text-center font-mono text-xs font-semibold text-slate-500">{{ i + 1 }}</td>
+                        <td class="border-r border-[#efe8ec] px-3 py-2.5 font-semibold text-slate-900">{{ med.name }}</td>
+                        <td class="border-r border-[#efe8ec] px-3 py-2.5 text-slate-700">{{ med.dosage || '-' }}</td>
+                        <td class="border-r border-[#efe8ec] bg-[#fcf9fa] px-2 py-2.5 text-center font-semibold text-slate-800 tabular-nums">{{ med.freqM ?? 0 }}</td>
+                        <td class="border-r border-[#efe8ec] bg-[#fcf9fa] px-2 py-2.5 text-center font-semibold text-slate-800 tabular-nums">{{ med.freqA ?? 0 }}</td>
+                        <td class="border-r border-[#efe8ec] bg-[#fcf9fa] px-2 py-2.5 text-center font-semibold text-slate-800 tabular-nums">{{ med.freqE ?? 0 }}</td>
+                        <td class="border-r border-[#efe8ec] bg-[#fcf9fa] px-2 py-2.5 text-center font-semibold text-slate-800 tabular-nums">{{ med.freqN ?? 0 }}</td>
+                        <td class="border-r border-[#efe8ec] px-2 py-2.5 text-center font-semibold text-slate-800 tabular-nums">{{ med.days ?? 0 }}</td>
+                        <td class="px-2 py-2.5 text-center">
+                          <span class="inline-flex min-w-10 items-center justify-center rounded-lg bg-[#f7ebf0] px-2 py-1 text-xs font-bold text-[#6B1D2F] tabular-nums">
+                            {{ calcQty(med) }}
+                          </span>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+                <button type="button" [class]="btnCls" (click)="medicationOverviewOpen.set(false)">
+                  {{ medicationConfirmMode() ? 'Back' : 'Close' }}
+                </button>
+                @if (medicationConfirmMode() && isDoctor()) {
+                  <button type="button" [class]="primaryCls" (click)="confirmMedications()">
+                    <app-icon name="check" className="h-4 w-4" />
+                    Confirm
+                  </button>
+                }
+              </div>
+            </div>
+          </app-dialog>
+        }
       }
 
       <!-- Tab 3: Clearance & Schedule -->
       @if (tab() === 3) {
-        <section [class]="cardCls">
-          <h3 class="mb-4 text-lg font-semibold">Machine Pool Assignment &amp; Doctor Clearance</h3>
-          <div class="mb-4 rounded-xl border border-slate-300 bg-slate-50 p-4">
-            <h4 class="text-sm font-semibold text-slate-900">Important viral status</h4>
-            <dl class="mt-3 space-y-2">
-              @for (viral of viralStatuses(); track viral.label) {
-                <div class="flex items-center justify-between gap-4 border-b border-slate-200 pb-2 last:border-0 last:pb-0">
-                  <dt class="text-sm font-medium text-slate-700">{{ viral.label }}</dt>
-                  <dd [class]="viralStatusCls(viral.value)">{{ viral.value }}</dd>
-                </div>
-              }
-            </dl>
-          </div>
+        <div class="grid items-stretch gap-4 lg:grid-cols-2">
+          <section [class]="cardCls + ' flex flex-col'">
+            <h3 class="mb-3 text-base font-semibold">Machine Pool Assignment &amp; Doctor Clearance</h3>
+            <div class="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-600">Important viral status</h4>
+              <dl class="mt-2.5 space-y-1.5">
+                @for (viral of viralStatuses(); track viral.label) {
+                  <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-1.5 last:border-0 last:pb-0">
+                    <dt class="text-sm font-medium text-slate-700">{{ viral.label }}</dt>
+                    <dd [class]="viralStatusCls(viral.value)">{{ viral.value }}</dd>
+                  </div>
+                }
+              </dl>
+            </div>
           @if (canClear()) {
             <form class="space-y-4" (submit)="submitClearance($event)">
               <div class="grid gap-4 lg:grid-cols-3">
@@ -864,37 +1079,38 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               }
             </div>
           }
-        </section>
+          </section>
 
-        <section [class]="cardCls">
-          <h3 class="mb-4 text-lg font-semibold">Dialysis Schedule Status</h3>
-          <div
-            [class]="
-              'rounded-lg border p-4 ' +
-              (patient().schedule ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900')
-            "
-          >
-            <p class="font-semibold">
-              Status: {{ patient().status === 'Completed' ? 'Completed' : patient().schedule ? 'Scheduled' : 'Not yet scheduled' }}
-            </p>
-            <p class="mt-2 text-sm leading-6">
-              {{
-                poolText(patient().schedule || '') ||
-                  (patient().pool
-                    ? 'Patient eligibility cleared for ' + poolNameFn(patient().pool) + '. Use Schedule Dialysis Slot to reserve a session.'
-                    : 'Awaiting clinical eligibility clearance before slot reservation.')
-              }}
-            </p>
-            @if (patient().sessionId) {
-              <p class="mt-2 font-mono text-xs">Session ID · {{ patient().sessionId }}</p>
-            }
-            @if (role() === 'OPD' && patient().status === 'Pending Schedule') {
-              <button type="button" [class]="primaryCls + ' mt-4'" (click)="scheduling.set(true)">
-                <app-icon name="calendar" />Schedule
-              </button>
-            }
-          </div>
-        </section>
+          <section [class]="cardCls + ' flex flex-col'">
+            <h3 class="mb-3 text-base font-semibold">Dialysis Schedule Status</h3>
+            <div
+              [class]="
+                'flex-1 rounded-xl border p-4 ' +
+                (patient().schedule ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900')
+              "
+            >
+              <p class="font-semibold">
+                Status: {{ patient().status === 'Completed' ? 'Completed' : patient().schedule ? 'Scheduled' : 'Not yet scheduled' }}
+              </p>
+              <p class="mt-2 text-sm leading-6">
+                {{
+                  poolText(patient().schedule || '') ||
+                    (patient().pool
+                      ? 'Patient eligibility cleared for ' + poolNameFn(patient().pool) + '. Use Schedule Dialysis Slot to reserve a session.'
+                      : 'Awaiting clinical eligibility clearance before slot reservation.')
+                }}
+              </p>
+              @if (patient().sessionId) {
+                <p class="mt-2 font-mono text-xs">Session ID · {{ patient().sessionId }}</p>
+              }
+              @if (role() === 'OPD' && patient().status === 'Pending Schedule') {
+                <button type="button" [class]="primaryCls + ' mt-4'" (click)="scheduling.set(true)">
+                  <app-icon name="calendar" />Schedule
+                </button>
+              }
+            </div>
+          </section>
+        </div>
       }
 
       @if (hasNextSection()) {
@@ -1184,10 +1400,28 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly customReports = signal<string[]>([]);
   readonly newReport = signal('');
   readonly reportError = signal('');
-  readonly addingMedication = signal(false);
-  readonly newMedication = signal('');
+  readonly medicationOverviewOpen = signal(false);
+  readonly medicationConfirmMode = signal(false);
   readonly medicationError = signal('');
-  readonly newMedicationInput = viewChild<ElementRef<HTMLInputElement>>('newMedicationInput');
+  readonly draftMedications = signal<PrescribedMedication[]>([]);
+  readonly freqSlots: { key: 'freqM' | 'freqA' | 'freqE' | 'freqN'; label: string }[] = [
+    { key: 'freqM', label: 'Morning' },
+    { key: 'freqA', label: 'Afternoon' },
+    { key: 'freqE', label: 'Evening' },
+    { key: 'freqN', label: 'Night' },
+  ];
+  readonly commonMedicationOptions = [
+    'Inj. Erythropoietin',
+    'Inj. Iron Sucrose',
+    'Tab. Calcium Carbonate',
+    'Tab. Folic Acid',
+    'Tab. Sodium Bicarbonate',
+    'Tab. Sevelamer',
+    'Tab. Calcitriol',
+    'Tab. Amlodipine',
+    'Tab. Pantoprazole',
+    'Tab. Vitamin B-Complex',
+  ];
   readonly requestingReports = signal(false);
   readonly prescriptionNote = signal('');
   readonly orderIds = signal<Record<string, string>>({});
@@ -1227,7 +1461,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly tabs = [
     'Overview & Actions',
     'Vitals & Access',
-    'Reports & Documents',
+    'Reports and medicines',
     'Clearance & Schedule',
     'Alerts & Complications',
     'Form',
@@ -1266,8 +1500,17 @@ export class ClinicalPatientDetailComponent implements OnInit {
   canClear = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && ['Awaiting Reports', 'Reports Uploaded'].includes(this.patient().status);
 
   prescribed = () => prescribedClinical(this.patient());
-  readonly medications = computed<PrescribedMedication[]>(() => normalizePrescribedMedications(this.patient().prescribedMedications));
-  readonly selectedMedicationsCount = computed(() => this.medications().filter(m => m.checked).length);
+  readonly medications = computed<PrescribedMedication[]>(() => this.draftMedications());
+  readonly activeMedicationCount = computed(() => this.draftMedications().filter(m => m.name.trim().length > 0).length);
+  readonly totalMedicationQuantity = computed(() =>
+    Math.round(this.draftMedications().reduce((sum, m) => sum + calculateMedicationQuantity(m), 0) * 100) / 100
+  );
+  readonly overviewMedications = computed<PrescribedMedication[]>(() =>
+    this.draftMedications().filter(m => m.name.trim().length > 0)
+  );
+  readonly overviewTotalQuantity = computed(() =>
+    Math.round(this.overviewMedications().reduce((sum, m) => sum + calculateMedicationQuantity(m), 0) * 100) / 100
+  );
   submittedCount = () => submittedClinicalReports(this.patient());
   uploadedTests = () => this.prescribed().filter(t => Boolean(this.patient().uploads[t]?.data));
   previewReport = () => (this.preview() ? this.patient().uploads[this.preview()!] : undefined);
@@ -1343,8 +1586,9 @@ export class ClinicalPatientDetailComponent implements OnInit {
       ...new Set([...(p.customReports || []), ...pres.filter(t => !INVESTIGATION_TESTS.includes(t))]),
     ]);
     this.prescriptionNote.set(p.prescriptionNote || '');
-    this.addingMedication.set(false);
-    this.newMedication.set('');
+    this.draftMedications.set(normalizePrescribedMedications(p.prescribedMedications).map(m => ({ ...m })));
+    this.medicationOverviewOpen.set(false);
+    this.medicationConfirmMode.set(false);
     this.medicationError.set('');
     this.orderIds.set(Object.fromEntries(Object.entries(p.uploads).map(([t, r]) => [t, r.orderId || ''])));
     this.access.set(p.access || 'AV Fistula');
@@ -1655,40 +1899,90 @@ export class ClinicalPatientDetailComponent implements OnInit {
     this.tests.update(c => c.filter(t => t !== test));
   }
 
-  toggleMedication(name: string, checked: boolean): void {
-    if (!this.isDoctor()) return;
-    const next = this.medications().map(m => (m.name === name ? { ...m, checked } : m));
-    this.updateRecord.emit({ ...this.patient(), prescribedMedications: next });
+  calcQty(med: PrescribedMedication): number {
+    return calculateMedicationQuantity(med);
   }
 
-  openAddMedication(): void {
+  todayLabel(): string {
+    return formatDateDDMMYYYY(new Date());
+  }
+
+  addMedicationRow(): void {
     if (!this.isDoctor()) return;
-    this.addingMedication.set(true);
     this.medicationError.set('');
-    queueMicrotask(() => this.newMedicationInput()?.nativeElement.focus());
+    this.draftMedications.update(curr => [
+      ...curr,
+      { name: '', dosage: '', freqM: 0, freqA: 0, freqE: 0, freqN: 0, days: 0, quantity: 0, checked: true, custom: true },
+    ]);
   }
 
-  closeAddMedication(): void {
-    this.addingMedication.set(false);
-    this.newMedication.set('');
-    this.medicationError.set('');
-  }
-
-  addCustomMedication(): void {
+  removeMedicationRow(index: number): void {
     if (!this.isDoctor()) return;
-    const name = this.newMedication().trim().replace(/\s+/g, ' ');
-    if (!name) {
-      this.medicationError.set('Enter a medication name.');
-      return;
+    this.medicationError.set('');
+    this.draftMedications.update(curr => curr.filter((_, i) => i !== index));
+  }
+
+  updateMedicationRow(index: number, field: 'name' | 'dosage', value: string): void {
+    if (!this.isDoctor()) return;
+    this.medicationError.set('');
+    this.draftMedications.update(curr =>
+      curr.map((m, i) => (i === index ? { ...m, [field]: value } : m))
+    );
+  }
+
+  updateMedicationNumber(index: number, field: 'freqM' | 'freqA' | 'freqE' | 'freqN' | 'days', raw: unknown): void {
+    if (!this.isDoctor()) return;
+    const num = Math.max(0, Number(raw) || 0);
+    this.medicationError.set('');
+    this.draftMedications.update(curr =>
+      curr.map((m, i) => {
+        if (i !== index) return m;
+        const updated = { ...m, [field]: num };
+        return { ...updated, quantity: calculateMedicationQuantity(updated) };
+      })
+    );
+  }
+
+  openMedicationOverview(confirmMode: boolean): void {
+    this.medicationError.set('');
+    if (confirmMode) {
+      const rows = this.draftMedications();
+      if (!rows.length) {
+        this.medicationError.set('Add at least one medicine before confirming.');
+        return;
+      }
+      if (rows.some(r => !r.name.trim())) {
+        this.medicationError.set('Enter a medicine name for every row.');
+        return;
+      }
     }
-    if (this.medications().some(m => m.name.toLowerCase() === name.toLowerCase())) {
-      this.medicationError.set('This medication is already in the checklist.');
-      return;
-    }
-    const next: PrescribedMedication[] = [...this.medications(), { name, checked: true, custom: true }];
-    this.updateRecord.emit({ ...this.patient(), prescribedMedications: next });
-    this.newMedication.set('');
-    this.medicationError.set('');
+    this.medicationConfirmMode.set(confirmMode);
+    this.medicationOverviewOpen.set(true);
+  }
+
+  confirmMedications(): void {
+    if (!this.isDoctor()) return;
+    const cleaned = this.draftMedications()
+      .map(m => {
+        const entry: PrescribedMedication = {
+          name: m.name.trim().replace(/\s+/g, ' '),
+          dosage: (m.dosage || '').trim(),
+          freqM: Math.max(0, Number(m.freqM) || 0),
+          freqA: Math.max(0, Number(m.freqA) || 0),
+          freqE: Math.max(0, Number(m.freqE) || 0),
+          freqN: Math.max(0, Number(m.freqN) || 0),
+          days: Math.max(0, Number(m.days) || 0),
+          checked: true,
+          custom: true,
+        };
+        entry.quantity = calculateMedicationQuantity(entry);
+        return entry;
+      })
+      .filter(m => m.name.length > 0);
+    this.draftMedications.set(cleaned);
+    this.save({ prescribedMedications: cleaned }, 'Prescribed medications confirmed.');
+    this.medicationOverviewOpen.set(false);
+    this.medicationConfirmMode.set(false);
   }
 
   confirmPrescription(event: Event): void {

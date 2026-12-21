@@ -606,22 +606,6 @@ export class ClinicalIntakeComponent {
                 </span>
               </td>
               <td class="px-2 py-3"><app-clinical-status [status]="p.status" /></td>
-              @if (showFormStatus()) {
-                <td class="px-2 py-3">
-                  <span
-                    [class]="
-                      'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ' +
-                      (p.nurseForm?.status === 'submitted'
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : p.nurseForm?.lastSavedAt
-                          ? 'bg-amber-50 text-amber-900'
-                          : 'bg-slate-100 text-slate-700')
-                    "
-                  >
-                    {{ p.nurseForm?.status === 'submitted' ? 'Submitted' : p.nurseForm?.lastSavedAt ? 'Saved' : 'Not Started' }}
-                  </span>
-                </td>
-              }
               <td class="max-w-56 px-2 py-3 text-slate-700">{{ p.complication || seedComplication(p) || 'Not recorded' }}</td>
               <td class="max-w-64 whitespace-pre-wrap px-2 py-3 text-slate-700">{{ criticalAlert(p) || 'No critical alerts' }}</td>
             </tr>
@@ -646,11 +630,9 @@ export class OpdActionTableComponent {
       'REQUIRED REPORTS',
       'SUBMITTED REPORTS',
       'STATUS',
+      'COMPLICATION',
+      'CRITICAL ALERT',
     ];
-    if (this.showFormStatus()) {
-      cols.push('FORM STATUS');
-    }
-    cols.push('COMPLICATION', 'CRITICAL ALERT');
     return cols;
   });
 

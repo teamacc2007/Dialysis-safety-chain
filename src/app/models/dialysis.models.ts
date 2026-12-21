@@ -620,6 +620,26 @@ export interface PrescribedMedication {
   name: string;
   checked: boolean;
   custom?: boolean;
+  dosage?: string;
+  freqM?: number;
+  freqA?: number;
+  freqE?: number;
+  freqN?: number;
+  days?: number;
+  quantity?: number;
+}
+
+export function calculateMedicationQuantity(
+  med: Pick<PrescribedMedication, 'freqM' | 'freqA' | 'freqE' | 'freqN' | 'days'>
+): number {
+  const dailyCount =
+    Math.max(0, Number(med.freqM) || 0) +
+    Math.max(0, Number(med.freqA) || 0) +
+    Math.max(0, Number(med.freqE) || 0) +
+    Math.max(0, Number(med.freqN) || 0);
+  const days = Math.max(0, Number(med.days) || 0);
+  const qty = dailyCount * days;
+  return Number.isFinite(qty) ? Math.round(qty * 100) / 100 : 0;
 }
 
 export interface ClinicalRecord {
@@ -1227,27 +1247,39 @@ export const CLINICAL_POOLS = ['Negative Pool N', 'HCV Pool PC', 'HBV Isolation 
 
 export function normalizePrescribedMedications(list?: PrescribedMedication[] | null): PrescribedMedication[] {
   const source = Array.isArray(list) ? list : [];
-  const predefinedSet = new Set(PREDEFINED_MEDICATIONS.map(m => m.toLowerCase()));
-  const seen = new Set<string>();
+  const dummyNames = new Set(PREDEFINED_MEDICATIONS.map(m => m.toLowerCase()));
+  const result: PrescribedMedication[] = [];
 
-  const predefined = PREDEFINED_MEDICATIONS.map(name => {
-    const key = name.toLowerCase();
-    seen.add(key);
-    const match = source.find(item => typeof item?.name === 'string' && item.name.trim().toLowerCase() === key);
-    return { name, checked: Boolean(match?.checked), custom: false };
-  });
-
-  const custom: PrescribedMedication[] = [];
   for (const item of source) {
     const clean = typeof item?.name === 'string' ? item.name.trim().replace(/\s+/g, ' ') : '';
+    const dosage = typeof item?.dosage === 'string' ? item.dosage.trim() : '';
+    const freqM = Math.max(0, Number(item?.freqM) || 0);
+    const freqA = Math.max(0, Number(item?.freqA) || 0);
+    const freqE = Math.max(0, Number(item?.freqE) || 0);
+    const freqN = Math.max(0, Number(item?.freqN) || 0);
+    const days = Math.max(0, Number(item?.days) || 0);
+    const hasDetails = Boolean(dosage || freqM || freqA || freqE || freqN || days);
+
     if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (predefinedSet.has(key) || seen.has(key)) continue;
-    seen.add(key);
-    custom.push({ name: clean, checked: Boolean(item.checked), custom: true });
+    // Skip untouched legacy dummy placeholders ("Medication 1".."Medication 5")
+    if (dummyNames.has(clean.toLowerCase()) && !item.checked && !hasDetails) continue;
+
+    const entry: PrescribedMedication = {
+      name: clean,
+      checked: item.checked ?? true,
+      custom: item.custom ?? true,
+      dosage,
+      freqM,
+      freqA,
+      freqE,
+      freqN,
+      days,
+    };
+    entry.quantity = calculateMedicationQuantity(entry);
+    result.push(entry);
   }
 
-  return [...predefined, ...custom];
+  return result;
 }
 
 export const validOrderId = (value?: string) => /^\d{1,2}$/.test(value || '');

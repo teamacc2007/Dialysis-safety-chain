@@ -169,7 +169,7 @@ import {
             }
 
             <footer class="mt-6 pb-1 text-center text-[11px] text-slate-400">
-              TSRMMCHRC · {{ state.pt('Renal Care Unit', 'சிறுநீரக பராமரிப்பு பிரிவு') }}
+              © 2026 TSRMMCHRC. All rights reserved.
             </footer>
           </main>
 
@@ -548,12 +548,8 @@ import {
 
             <!-- FOOTER -->
             @if (state.role() !== 'Patient' || state.view() === 'My Passport') {
-              <footer class="mt-6 flex flex-wrap justify-between gap-3 text-xs text-slate-600">
-                <span class="flex items-center gap-1.5">
-                  <app-brand-logo className="h-5 w-5" />
-                  {{ state.pt('Designed for safer dialysis. Connected by care.', 'பாதுகாப்பான டயாலிசிஸுக்காக வடிவமைப்பட்டது. பராமரிப்பால் இணைக்கப்பட்டது.') }}
-                </span>
-                <span>TSRMMCHRC · {{ state.pt('Renal Care Unit', 'சிறுநீரக பராமரிப்பு பிரிவு') }}</span>
+              <footer class="mt-6 flex justify-end text-xs text-slate-500">
+                <span>© 2026 TSRMMCHRC. All rights reserved.</span>
               </footer>
             }
           </main>
