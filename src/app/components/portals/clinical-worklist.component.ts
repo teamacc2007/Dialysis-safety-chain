@@ -979,22 +979,14 @@ export class ClinicalWorklistComponent {
                 (ngModelChange)="statusFilter.set($event)"
               >
                 <option value="All">All statuses</option>
-                @if (state.role() === 'OPD') {
-                  @for (opt of opdStatusOptions; track opt.value) {
-                    <option [value]="opt.value">{{ opt.label }}</option>
-                  }
-                } @else {
-                  @for (item of summaries; track item.status) {
-                    <option [value]="item.status">{{ item.status }}</option>
-                  }
-                  <option value="In Session">In Session</option>
-                  <option value="Completed">Completed</option>
+                @for (opt of opdStatusOptions; track opt.value) {
+                  <option [value]="opt.value">{{ opt.label }}</option>
                 }
               </select>
             </div>
           </div>
 
-          <app-opd-action-table [records]="visible()" [opdStatusMode]="state.role() === 'OPD'" (openPatient)="selectedId.set($event)" />
+          <app-opd-action-table [records]="visible()" [opdStatusMode]="true" (openPatient)="selectedId.set($event)" />
 
           @if (!visible().length) {
             <p class="p-8 text-center text-sm text-slate-600">No patient records match the selected filters.</p>
@@ -1031,27 +1023,27 @@ export class NurseAllPatientsComponent {
     { status: 'New Consultation', icon: 'log', tone: 'text-amber-700' },
   ];
 
-  readonly tileSummaries = computed(() =>
-    buildGroupTiles(this.state.clinicalRecords(), ALL_PATIENT_TILE_GROUPS)
-  );
+  readonly tileSummaries = computed(() => {
+    const tiles = buildGroupTiles(this.state.clinicalRecords(), ALL_PATIENT_TILE_GROUPS);
+    return tiles.map(t => (t.key === 'Pending Schedule' ? { ...t, label: 'Pending' } : t));
+  });
 
   selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
 
   visible = computed(() => {
     const f = this.statusFilter();
     const q = this.query().toLowerCase();
-    const isOpd = this.state.role() === 'OPD';
     return this.state
       .clinicalRecords()
       .filter(p => {
-        if (isOpd && f !== 'All') {
+        if (f !== 'All') {
           const opt = this.opdStatusOptions.find(o => o.value === f);
           const matchStatus = opt
             ? opt.statuses.includes(p.status as string)
             : matchesStatusGroup(p, f, ALL_PATIENT_TILE_GROUPS);
           return matchStatus && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q);
         }
-        return matchesStatusGroup(p, f, ALL_PATIENT_TILE_GROUPS) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q);
+        return `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q);
       });
   });
 

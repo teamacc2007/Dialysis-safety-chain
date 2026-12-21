@@ -308,15 +308,27 @@ function buildInitialDoctorForm(
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-xs text-slate-600">Record HICC / CAPA linkage actions, ownership, and verified closure evidence.</p>
               @if (!isFrozen()) {
-                <button
-                  type="button"
-                  [class]="iconAddBtnCls"
-                  title="Add row"
-                  aria-label="Add row"
-                  (click)="addCapaRow()"
-                >
-                  <app-icon name="plus" className="h-4 w-4" />
-                </button>
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    [disabled]="form().capaLinkage.length <= 1"
+                    [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                    title="Remove last row"
+                    aria-label="Remove last row"
+                    (click)="removeRow('capaLinkage', form().capaLinkage.length - 1)"
+                  >
+                    <app-icon name="minus" className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addCapaRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
+                  </button>
+                </div>
               }
             </div>
 
@@ -328,9 +340,6 @@ function buildInitialDoctorForm(
                     <th class="px-3 py-2.5">Patient-Level Action / Due Date</th>
                     <th class="px-3 py-2.5">Owner</th>
                     <th class="px-3 py-2.5">Verified Closure Evidence</th>
-                    @if (!isFrozen()) {
-                      <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                    }
                   </tr>
                 </thead>
                 <tbody>
@@ -396,20 +405,6 @@ function buildInitialDoctorForm(
                         ></textarea>
                         @if (errDocCapaEv) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                       </td>
-                      @if (!isFrozen()) {
-                        <td class="p-2 text-center align-middle">
-                          <button
-                            type="button"
-                            [disabled]="form().capaLinkage.length <= 1"
-                            [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                            title="Remove row"
-                            aria-label="Remove row"
-                            (click)="removeRow('capaLinkage', i)"
-                          >
-                            <app-icon name="minus" className="h-4 w-4" />
-                          </button>
-                        </td>
-                      }
                     </tr>
                   }
                 </tbody>
@@ -434,15 +429,27 @@ function buildInitialDoctorForm(
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-xs text-slate-600">Document access events, complications, interventions, and clinical outcomes.</p>
               @if (!isFrozen()) {
-                <button
-                  type="button"
-                  [class]="iconAddBtnCls"
-                  title="Add row"
-                  aria-label="Add row"
-                  (click)="addComplicationRecordRow()"
-                >
-                  <app-icon name="plus" className="h-4 w-4" />
-                </button>
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    [disabled]="form().complicationRecords.length <= 1"
+                    [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                    title="Remove last row"
+                    aria-label="Remove last row"
+                    (click)="removeRow('complicationRecords', form().complicationRecords.length - 1)"
+                  >
+                    <app-icon name="minus" className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addComplicationRecordRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
+                  </button>
+                </div>
               }
             </div>
 
@@ -453,9 +460,6 @@ function buildInitialDoctorForm(
                     <th class="px-3 py-2.5">Date of Complication &amp; Details</th>
                     <th class="px-3 py-2.5">Access Event / Complication / Intervention</th>
                     <th class="px-3 py-2.5">Treating Clinician / Outcome</th>
-                    @if (!isFrozen()) {
-                      <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                    }
                   </tr>
                 </thead>
                 <tbody>
@@ -506,20 +510,6 @@ function buildInitialDoctorForm(
                         ></textarea>
                         @if (errCompClin) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                       </td>
-                      @if (!isFrozen()) {
-                        <td class="p-2 text-center align-middle">
-                          <button
-                            type="button"
-                            [disabled]="form().complicationRecords.length <= 1"
-                            [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                            title="Remove row"
-                            aria-label="Remove row"
-                            (click)="removeRow('complicationRecords', i)"
-                          >
-                            <app-icon name="minus" className="h-4 w-4" />
-                          </button>
-                        </td>
-                      }
                     </tr>
                   }
                 </tbody>
@@ -918,15 +908,27 @@ function buildInitialDoctorForm(
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-xs text-slate-600">Record every prescription modification with indication, new order, and prescriber registration.</p>
               @if (!isFrozen()) {
-                <button
-                  type="button"
-                  [class]="iconAddBtnCls"
-                  title="Add row"
-                  aria-label="Add row"
-                  (click)="addPrescriptionChangeRow()"
-                >
-                  <app-icon name="plus" className="h-4 w-4" />
-                </button>
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    [disabled]="form().prescriptionChanges.length <= 1"
+                    [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                    title="Remove last row"
+                    aria-label="Remove last row"
+                    (click)="removeRow('prescriptionChanges', form().prescriptionChanges.length - 1)"
+                  >
+                    <app-icon name="minus" className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addPrescriptionChangeRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
+                  </button>
+                </div>
               }
             </div>
 
@@ -939,9 +941,6 @@ function buildInitialDoctorForm(
                     <th class="px-3 py-2.5">Indication</th>
                     <th class="px-3 py-2.5">New Order</th>
                     <th class="px-3 py-2.5">Authorized Prescriber / Registration No.</th>
-                    @if (!isFrozen()) {
-                      <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                    }
                   </tr>
                 </thead>
                 <tbody>
@@ -1026,19 +1025,6 @@ function buildInitialDoctorForm(
                           <span class="mt-0.5 block text-[11px] font-medium text-red-600">Required</span>
                         }
                       </td>
-                      @if (!isFrozen()) {
-                        <td class="p-2 text-center align-top">
-                          <button
-                            type="button"
-                            [class]="iconRemoveBtnCls"
-                            title="Remove row"
-                            aria-label="Remove row"
-                            (click)="removeRow('prescriptionChanges', i)"
-                          >
-                            <app-icon name="minus" className="h-4 w-4" />
-                          </button>
-                        </td>
-                      }
                     </tr>
                   }
                 </tbody>
@@ -1065,15 +1051,27 @@ function buildInitialDoctorForm(
                 LIS laboratory entries are automatically fetched in chronological order, locked against modification, and preserved without overwriting or duplicating historical results.
               </p>
               @if (!isFrozen()) {
-                <button
-                  type="button"
-                  [class]="iconAddBtnCls"
-                  title="Add row"
-                  aria-label="Add row"
-                  (click)="addHcvRow()"
-                >
-                  <app-icon name="plus" className="h-4 w-4" />
-                </button>
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    [disabled]="!form().hcvChronology.length || form().hcvChronology[form().hcvChronology.length - 1].source === 'LIS'"
+                    [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                    title="Remove last manual row"
+                    aria-label="Remove last manual row"
+                    (click)="removeHcvRow(form().hcvChronology.length - 1)"
+                  >
+                    <app-icon name="minus" className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    [class]="iconAddBtnCls"
+                    title="Add row"
+                    aria-label="Add row"
+                    (click)="addHcvRow()"
+                  >
+                    <app-icon name="plus" className="h-4 w-4" />
+                  </button>
+                </div>
               }
             </div>
 
@@ -1177,16 +1175,6 @@ function buildInitialDoctorForm(
                           <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
                             <app-icon name="lock" className="h-3 w-3" />LIS
                           </span>
-                        } @else if (!isFrozen()) {
-                          <button
-                            type="button"
-                            [class]="iconRemoveBtnCls"
-                            title="Remove row"
-                            aria-label="Remove row"
-                            (click)="removeHcvRow(i)"
-                          >
-                            <app-icon name="minus" className="h-4 w-4" />
-                          </button>
                         } @else {
                           <span class="text-xs text-slate-600">Doctor</span>
                         }

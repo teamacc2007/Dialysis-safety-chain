@@ -1142,27 +1142,25 @@ export class DoctorPatientsComponent {
                       <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
                       <th scope="col" class="px-4 py-3">Cleaning / Lock Details</th>
                       <th scope="col" class="px-4 py-3">Status</th>
-                      <th scope="col" class="px-5 py-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100">
                     @for (m of filteredDailyQueue(); track m.id) {
                       <tr class="transition-colors hover:bg-[#faf4f6]">
-                        <td class="whitespace-nowrap px-5 py-3.5 font-mono font-semibold text-[#6B1D2F]">HD-{{ pad(m.id) }}-6TRV</td>
+                        <td class="whitespace-nowrap px-5 py-3.5 font-mono font-semibold text-[#6B1D2F]">
+                          <a
+                            [href]="'#review-machine-' + m.id"
+                            [attr.aria-label]="actionLabel(m) + ' HD-' + pad(m.id) + '-6TRV'"
+                            (click)="$event.preventDefault(); state.reviewMachine(m.id)"
+                            class="text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 transition hover:decoration-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] rounded"
+                          >
+                            HD-{{ pad(m.id) }}-6TRV
+                          </a>
+                        </td>
                         <td class="whitespace-nowrap px-4 py-3.5 text-slate-700">Bay {{ m.bay }} · {{ poolName(m) }}</td>
                         <td class="px-4 py-3.5 text-slate-600">{{ subtitle(m) }}</td>
                         <td class="whitespace-nowrap px-4 py-3.5">
                           <app-badge [status]="m.status" />
-                        </td>
-                        <td class="whitespace-nowrap px-5 py-3.5 text-right">
-                          <button
-                            type="button"
-                            [class]="btnCls + ' min-h-8! h-8! px-3! text-xs!'"
-                            (click)="state.reviewMachine(m.id)"
-                          >
-                            {{ actionLabel(m) }}
-                            <app-icon name="arrow" className="h-3.5 w-3.5" />
-                          </button>
                         </td>
                       </tr>
                     }
@@ -1241,13 +1239,25 @@ export class DoctorPatientsComponent {
                       <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
                       <th scope="col" class="px-4 py-3">Technician Cleaning</th>
                       <th scope="col" class="px-4 py-3">Verification</th>
-                      <th scope="col" class="px-5 py-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100">
                     @for (id of filteredWcTargets(wcRun); track id) {
                       <tr class="transition-colors hover:bg-[#faf4f6]">
-                        <td class="whitespace-nowrap px-5 py-3.5 font-mono font-semibold text-[#6B1D2F]">HD-{{ pad(id) }}-6TRV</td>
+                        <td class="whitespace-nowrap px-5 py-3.5 font-mono font-semibold text-[#6B1D2F]">
+                          @if (wcRun.submissions[id]) {
+                            <a
+                              [href]="'#weekly-cleaning-' + id"
+                              [attr.aria-label]="(wcRun.verifications[id] ? 'View' : 'Inspect') + ' HD-' + pad(id) + '-6TRV'"
+                              (click)="$event.preventDefault(); inspectWcId.set(id)"
+                              class="text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 transition hover:decoration-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] rounded"
+                            >
+                              HD-{{ pad(id) }}-6TRV
+                            </a>
+                          } @else {
+                            <span>HD-{{ pad(id) }}-6TRV</span>
+                          }
+                        </td>
                         <td class="whitespace-nowrap px-4 py-3.5 text-slate-700">
                           Bay {{ machineBay(id) }} · {{ machinePoolLabel(id) }}
                         </td>
@@ -1270,26 +1280,6 @@ export class DoctorPatientsComponent {
                             <span class="inline-flex rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-medium text-[#6B1D2F]">
                               Pending
                             </span>
-                          }
-                        </td>
-                        <td class="whitespace-nowrap px-5 py-3.5 text-right">
-                          @if (!wcRun.verifications[id]) {
-                            <button
-                              type="button"
-                              [disabled]="!wcRun.submissions[id]"
-                              (click)="inspectWcId.set(id)"
-                              class="inline-flex h-8 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-3.5 text-xs font-semibold text-white transition hover:bg-[#521422] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
-                            >
-                              Inspect
-                            </button>
-                          } @else {
-                            <button
-                              type="button"
-                              (click)="inspectWcId.set(id)"
-                              [class]="btnCls + ' min-h-8! h-8! px-3! text-xs! text-emerald-800 border-emerald-200 bg-emerald-50/70'"
-                            >
-                              View
-                            </button>
                           }
                         </td>
                       </tr>

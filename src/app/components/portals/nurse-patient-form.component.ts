@@ -715,15 +715,27 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   <p class="text-xs text-slate-600">Document proof annexured; record prior centres and transfer sessions.</p>
                 </div>
                 @if (!isFrozen()) {
-                  <button
-                    type="button"
-                    [class]="iconAddBtnCls"
-                    title="Add row"
-                    aria-label="Add row"
-                    (click)="addOutsideDialysis()"
-                  >
-                    <app-icon name="plus" className="h-4 w-4" />
-                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      [disabled]="form().outsideDialysis.length <= 1"
+                      [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                      title="Remove last row"
+                      aria-label="Remove last row"
+                      (click)="removeRow('outsideDialysis', form().outsideDialysis.length - 1)"
+                    >
+                      <app-icon name="minus" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      [class]="iconAddBtnCls"
+                      title="Add row"
+                      aria-label="Add row"
+                      (click)="addOutsideDialysis()"
+                    >
+                      <app-icon name="plus" className="h-4 w-4" />
+                    </button>
+                  </div>
                 }
               </div>
               <div class="overflow-x-auto rounded-xl border border-slate-200">
@@ -735,9 +747,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                       <th class="px-3 py-2.5">Sessions</th>
                       <th class="px-3 py-2.5">Access</th>
                       <th class="px-3 py-2.5">Record available?</th>
-                      @if (!isFrozen()) {
-                        <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                      }
                     </tr>
                   </thead>
                   <tbody>
@@ -773,20 +782,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                           </select>
                           @if (errOutRec) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
-                        @if (!isFrozen()) {
-                          <td class="p-2 text-center">
-                            <button
-                              type="button"
-                              [disabled]="form().outsideDialysis.length <= 1"
-                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                              title="Remove row"
-                              aria-label="Remove row"
-                              (click)="removeRow('outsideDialysis', i)"
-                            >
-                              <app-icon name="minus" className="h-4 w-4" />
-                            </button>
-                          </td>
-                        }
                       </tr>
                     }
                   </tbody>
@@ -1077,15 +1072,27 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h5 class="text-sm font-semibold text-slate-900">Intradialytic observations and machine response</h5>
                 @if (!isFrozen()) {
-                  <button
-                    type="button"
-                    [class]="iconAddBtnCls"
-                    title="Add row"
-                    aria-label="Add row"
-                    (click)="addIntradialyticRow()"
-                  >
-                    <app-icon name="plus" className="h-4 w-4" />
-                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      [disabled]="form().intradialyticRows.length <= 1"
+                      [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                      title="Remove last row"
+                      aria-label="Remove last row"
+                      (click)="removeRow('intradialyticRows', form().intradialyticRows.length - 1)"
+                    >
+                      <app-icon name="minus" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      [class]="iconAddBtnCls"
+                      title="Add row"
+                      aria-label="Add row"
+                      (click)="addIntradialyticRow()"
+                    >
+                      <app-icon name="plus" className="h-4 w-4" />
+                    </button>
+                  </div>
                 }
               </div>
               <div class="overflow-x-auto rounded-xl border border-slate-200">
@@ -1097,9 +1104,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                       <th class="px-3 py-2.5">PR</th>
                       <th class="px-3 py-2.5">RR</th>
                       <th class="px-3 py-2.5">SpO₂</th>
-                      @if (!isFrozen()) {
-                        <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                      }
                     </tr>
                   </thead>
                   <tbody>
@@ -1130,20 +1134,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                           <input [disabled]="isFrozen()" [attr.data-invalid]="errIrSpo2 ? 'true' : null" [class]="fieldCls(cellCls, errIrSpo2)" [ngModel]="row.spo2" (ngModelChange)="updateRow('intradialyticRows', i, 'spo2', $event)" placeholder="98%" />
                           @if (errIrSpo2) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
-                        @if (!isFrozen()) {
-                          <td class="p-2 text-center">
-                            <button
-                              type="button"
-                              [disabled]="form().intradialyticRows.length <= 1"
-                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                              title="Remove row"
-                              aria-label="Remove row"
-                              (click)="removeRow('intradialyticRows', i)"
-                            >
-                              <app-icon name="minus" className="h-4 w-4" />
-                            </button>
-                          </td>
-                        }
                       </tr>
                     }
                   </tbody>
@@ -1156,15 +1146,27 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h5 class="text-sm font-semibold text-slate-900">Medications, Fluids &amp; Blood Products Administered</h5>
                 @if (!isFrozen()) {
-                  <button
-                    type="button"
-                    [class]="iconAddBtnCls"
-                    title="Add row"
-                    aria-label="Add row"
-                    (click)="addMedicationRow()"
-                  >
-                    <app-icon name="plus" className="h-4 w-4" />
-                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      [disabled]="form().medicationRows.length <= 1"
+                      [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                      title="Remove last row"
+                      aria-label="Remove last row"
+                      (click)="removeRow('medicationRows', form().medicationRows.length - 1)"
+                    >
+                      <app-icon name="minus" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      [class]="iconAddBtnCls"
+                      title="Add row"
+                      aria-label="Add row"
+                      (click)="addMedicationRow()"
+                    >
+                      <app-icon name="plus" className="h-4 w-4" />
+                    </button>
+                  </div>
                 }
               </div>
               <div class="overflow-x-auto rounded-xl border border-slate-200">
@@ -1175,9 +1177,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                       <th class="px-3 py-2.5">Medicine / fluid / blood product, dose</th>
                       <th class="px-3 py-2.5">Route / rate / order ref</th>
                       <th class="px-3 py-2.5">Administered by / sign</th>
-                      @if (!isFrozen()) {
-                        <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                      }
                     </tr>
                   </thead>
                   <tbody>
@@ -1203,20 +1202,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                           <input [disabled]="isFrozen()" [attr.data-invalid]="errMedBy ? 'true' : null" [class]="fieldCls(cellCls, errMedBy)" [ngModel]="row.administeredBy" (ngModelChange)="updateRow('medicationRows', i, 'administeredBy', $event)" placeholder="Anjali Devi" />
                           @if (errMedBy) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
-                        @if (!isFrozen()) {
-                          <td class="p-2 text-center">
-                            <button
-                              type="button"
-                              [disabled]="form().medicationRows.length <= 1"
-                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                              title="Remove row"
-                              aria-label="Remove row"
-                              (click)="removeRow('medicationRows', i)"
-                            >
-                              <app-icon name="minus" className="h-4 w-4" />
-                            </button>
-                          </td>
-                        }
                       </tr>
                     }
                   </tbody>
@@ -1229,15 +1214,27 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h5 class="text-sm font-semibold text-slate-900">Complication and escalation record</h5>
                 @if (!isFrozen()) {
-                  <button
-                    type="button"
-                    [class]="iconAddBtnCls"
-                    title="Add row"
-                    aria-label="Add row"
-                    (click)="addComplicationRow()"
-                  >
-                    <app-icon name="plus" className="h-4 w-4" />
-                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      [disabled]="form().complicationRows.length <= 1"
+                      [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                      title="Remove last row"
+                      aria-label="Remove last row"
+                      (click)="removeRow('complicationRows', form().complicationRows.length - 1)"
+                    >
+                      <app-icon name="minus" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      [class]="iconAddBtnCls"
+                      title="Add row"
+                      aria-label="Add row"
+                      (click)="addComplicationRow()"
+                    >
+                      <app-icon name="plus" className="h-4 w-4" />
+                    </button>
+                  </div>
                 }
               </div>
               <div class="overflow-x-auto rounded-xl border border-slate-200">
@@ -1247,9 +1244,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                       <th class="px-3 py-2.5">Event / time</th>
                       <th class="px-3 py-2.5">Response / medical contact time</th>
                       <th class="px-3 py-2.5">Doctor instruction and clinical outcome</th>
-                      @if (!isFrozen()) {
-                        <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                      }
                     </tr>
                   </thead>
                   <tbody>
@@ -1270,20 +1264,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                           <input [disabled]="isFrozen()" [attr.data-invalid]="errCompDoc ? 'true' : null" [class]="fieldCls(cellCls, errCompDoc)" [ngModel]="row.doctorInstructionOutcome" (ngModelChange)="updateRow('complicationRows', i, 'doctorInstructionOutcome', $event)" placeholder="Instruction & patient outcome" />
                           @if (errCompDoc) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
-                        @if (!isFrozen()) {
-                          <td class="p-2 text-center">
-                            <button
-                              type="button"
-                              [disabled]="form().complicationRows.length <= 1"
-                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                              title="Remove row"
-                              aria-label="Remove row"
-                              (click)="removeRow('complicationRows', i)"
-                            >
-                              <app-icon name="minus" className="h-4 w-4" />
-                            </button>
-                          </td>
-                        }
                       </tr>
                     }
                   </tbody>
@@ -1547,15 +1527,27 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   <p class="text-xs text-slate-600">Table must be filled every month — record "Nil" if no sessions were missed.</p>
                 </div>
                 @if (!isFrozen()) {
-                  <button
-                    type="button"
-                    [class]="iconAddBtnCls"
-                    title="Add row"
-                    aria-label="Add row"
-                    (click)="addDeviationRow()"
-                  >
-                    <app-icon name="plus" className="h-4 w-4" />
-                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      [disabled]="form().attendanceDeviations.length <= 1"
+                      [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                      title="Remove last row"
+                      aria-label="Remove last row"
+                      (click)="removeRow('attendanceDeviations', form().attendanceDeviations.length - 1)"
+                    >
+                      <app-icon name="minus" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      [class]="iconAddBtnCls"
+                      title="Add row"
+                      aria-label="Add row"
+                      (click)="addDeviationRow()"
+                    >
+                      <app-icon name="plus" className="h-4 w-4" />
+                    </button>
+                  </div>
                 }
               </div>
               <div class="overflow-x-auto rounded-xl border border-slate-200">
@@ -1566,9 +1558,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                       <th class="px-3 py-2.5">Attendance / actual session</th>
                       <th class="px-3 py-2.5">Reason / patient contacted</th>
                       <th class="px-3 py-2.5">Medical decision / new date</th>
-                      @if (!isFrozen()) {
-                        <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                      }
                     </tr>
                   </thead>
                   <tbody>
@@ -1594,20 +1583,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                           <input [disabled]="isFrozen()" [attr.data-invalid]="errDevDec ? 'true' : null" [class]="fieldCls(cellCls, errDevDec)" [ngModel]="row.medicalDecisionDate" (ngModelChange)="updateRow('attendanceDeviations', i, 'medicalDecisionDate', $event)" placeholder="Rescheduled date / advice" />
                           @if (errDevDec) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
-                        @if (!isFrozen()) {
-                          <td class="p-2 text-center">
-                            <button
-                              type="button"
-                              [disabled]="form().attendanceDeviations.length <= 1"
-                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                              title="Remove row"
-                              aria-label="Remove row"
-                              (click)="removeRow('attendanceDeviations', i)"
-                            >
-                              <app-icon name="minus" className="h-4 w-4" />
-                            </button>
-                          </td>
-                        }
                       </tr>
                     }
                   </tbody>
@@ -1623,15 +1598,27 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   <p class="text-xs text-slate-600">Confidential HICC investigation remains separate.</p>
                 </div>
                 @if (!isFrozen()) {
-                  <button
-                    type="button"
-                    [class]="iconAddBtnCls"
-                    title="Add row"
-                    aria-label="Add row"
-                    (click)="addCapaRow()"
-                  >
-                    <app-icon name="plus" className="h-4 w-4" />
-                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      [disabled]="form().capaLinkage.length <= 1"
+                      [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
+                      title="Remove last row"
+                      aria-label="Remove last row"
+                      (click)="removeRow('capaLinkage', form().capaLinkage.length - 1)"
+                    >
+                      <app-icon name="minus" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      [class]="iconAddBtnCls"
+                      title="Add row"
+                      aria-label="Add row"
+                      (click)="addCapaRow()"
+                    >
+                      <app-icon name="plus" className="h-4 w-4" />
+                    </button>
+                  </div>
                 }
               </div>
               <div class="overflow-x-auto rounded-xl border border-slate-200">
@@ -1642,9 +1629,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                       <th class="px-3 py-2.5">Patient-level action / due date</th>
                       <th class="px-3 py-2.5">Owner</th>
                       <th class="px-3 py-2.5">Verified closure evidence</th>
-                      @if (!isFrozen()) {
-                        <th class="w-16 px-3 py-2.5 text-center">Action</th>
-                      }
                     </tr>
                   </thead>
                   <tbody>
@@ -1670,20 +1654,6 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                           <input [disabled]="isFrozen()" [attr.data-invalid]="errCapaEv ? 'true' : null" [class]="fieldCls(cellCls, errCapaEv)" [ngModel]="row.closureEvidence" (ngModelChange)="updateRow('capaLinkage', i, 'closureEvidence', $event)" placeholder="Verification summary" />
                           @if (errCapaEv) { <p class="mt-1 text-xs font-medium text-red-700">Required</p> }
                         </td>
-                        @if (!isFrozen()) {
-                          <td class="p-2 text-center">
-                            <button
-                              type="button"
-                              [disabled]="form().capaLinkage.length <= 1"
-                              [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'"
-                              title="Remove row"
-                              aria-label="Remove row"
-                              (click)="removeRow('capaLinkage', i)"
-                            >
-                              <app-icon name="minus" className="h-4 w-4" />
-                            </button>
-                          </td>
-                        }
                       </tr>
                     }
                   </tbody>

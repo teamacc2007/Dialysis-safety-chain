@@ -482,6 +482,45 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
 
       <!-- Tab 0: Overview & Actions -->
       @if (tab() === 0) {
+        <!-- Patient Timeline -->
+        <section [class]="panelCls + ' overflow-hidden p-4 md:p-5'">
+          <div class="mb-6 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-semibold">Patient Timeline</h3>
+            <span class="text-sm text-slate-600">Consultation to treatment completion</span>
+          </div>
+          <div role="region" aria-label="Patient timeline" tabindex="0" class="overflow-x-auto rounded-lg pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]">
+            <ol class="grid min-w-[960px] grid-cols-6 py-1">
+              @for (st of timelineStages(); track st.label; let idx = $index) {
+                <li [attr.aria-current]="st.current ? 'step' : null" class="relative min-w-0 px-3 text-center">
+                  @if (idx < timelineStages().length - 1) {
+                    <span aria-hidden="true" [class]="'absolute left-1/2 top-5 h-0.5 w-full ' + (st.done && timelineStages()[idx + 1].done ? 'bg-emerald-600' : 'bg-slate-200')"></span>
+                  }
+                  <span
+                    [class]="
+                      'relative z-10 mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 ring-4 ring-white ' +
+                      (st.done ? 'border-emerald-700 bg-emerald-700 text-white' : st.current ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white' : 'border-slate-300 bg-white text-slate-600')
+                    "
+                  >
+                    @if (st.done) {
+                      <app-icon name="check" className="h-5 w-5" />
+                    } @else if (st.current) {
+                      <app-icon name="clock" className="h-5 w-5" />
+                    } @else {
+                      <span class="text-sm font-semibold">{{ idx + 1 }}</span>
+                    }
+                  </span>
+                  <h4 [class]="'mt-4 text-sm font-semibold ' + (st.current ? 'text-[#6B1D2F]' : 'text-slate-800')">{{ st.label }}</h4>
+                  <p [class]="'mt-1 text-xs font-medium ' + (st.done ? 'text-emerald-800' : st.current ? 'text-[#6B1D2F]' : 'text-slate-600')">
+                    {{ st.done ? 'Complete' : st.current ? (patient().status === 'In Session' && idx === 5 ? 'In progress' : 'Next step') : 'Upcoming' }}
+                  </p>
+                  <p class="mt-3 break-words text-sm leading-5 text-slate-600">{{ st.detail }}</p>
+                </li>
+              }
+            </ol>
+          </div>
+          <p class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">Based on this patient’s local record. Recorded times use this device.</p>
+        </section>
+
         <section [class]="cardCls">
           <h3 class="mb-4 text-lg font-semibold">Patient Profile Summary</h3>
           <dl class="grid gap-4 md:grid-cols-3">
@@ -569,45 +608,6 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
             }
           </section>
         }
-
-        <!-- Patient Timeline -->
-        <section [class]="panelCls + ' overflow-hidden p-4 md:p-5'">
-          <div class="mb-6 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-lg font-semibold">Patient Timeline</h3>
-            <span class="text-sm text-slate-600">Consultation to treatment completion</span>
-          </div>
-          <div role="region" aria-label="Patient timeline" tabindex="0" class="overflow-x-auto rounded-lg pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]">
-            <ol class="grid min-w-[960px] grid-cols-6 py-1">
-              @for (st of timelineStages(); track st.label; let idx = $index) {
-                <li [attr.aria-current]="st.current ? 'step' : null" class="relative min-w-0 px-3 text-center">
-                  @if (idx < timelineStages().length - 1) {
-                    <span aria-hidden="true" [class]="'absolute left-1/2 top-5 h-0.5 w-full ' + (st.done && timelineStages()[idx + 1].done ? 'bg-emerald-600' : 'bg-slate-200')"></span>
-                  }
-                  <span
-                    [class]="
-                      'relative z-10 mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 ring-4 ring-white ' +
-                      (st.done ? 'border-emerald-700 bg-emerald-700 text-white' : st.current ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white' : 'border-slate-300 bg-white text-slate-600')
-                    "
-                  >
-                    @if (st.done) {
-                      <app-icon name="check" className="h-5 w-5" />
-                    } @else if (st.current) {
-                      <app-icon name="clock" className="h-5 w-5" />
-                    } @else {
-                      <span class="text-sm font-semibold">{{ idx + 1 }}</span>
-                    }
-                  </span>
-                  <h4 [class]="'mt-4 text-sm font-semibold ' + (st.current ? 'text-[#6B1D2F]' : 'text-slate-800')">{{ st.label }}</h4>
-                  <p [class]="'mt-1 text-xs font-medium ' + (st.done ? 'text-emerald-800' : st.current ? 'text-[#6B1D2F]' : 'text-slate-600')">
-                    {{ st.done ? 'Complete' : st.current ? (patient().status === 'In Session' && idx === 5 ? 'In progress' : 'Next step') : 'Upcoming' }}
-                  </p>
-                  <p class="mt-3 break-words text-sm leading-5 text-slate-600">{{ st.detail }}</p>
-                </li>
-              }
-            </ol>
-          </div>
-          <p class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">Based on this patient’s local record. Recorded times use this device.</p>
-        </section>
       }
 
       <!-- Tab 1: Vitals & Vascular Access -->
@@ -1369,14 +1369,6 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
         </div>
       }
 
-      @if (hasNextSection()) {
-        <div class="flex justify-end">
-          <button type="button" [class]="primaryCls" (click)="openNextSection()">
-            Next<app-icon name="arrow" className="h-4 w-4" />
-          </button>
-        </div>
-      }
-
       <!-- Tab 4: Critical alert and complications -->
       @if (tab() === 4) {
         <section [class]="panelCls + ' space-y-4 p-4 md:p-5'" aria-label="Critical alert and complications">
@@ -1499,6 +1491,14 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
           [bookings]="bookings()"
           [requestedJump]="requestedFormJump()"
         />
+      }
+
+      @if (hasNextSection()) {
+        <div class="flex justify-end">
+          <button type="button" [class]="primaryCls" (click)="openNextSection()">
+            Next<app-icon name="arrow" className="h-4 w-4" />
+          </button>
+        </div>
       }
 
       <!-- Scheduling Dialog -->

@@ -501,14 +501,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   [editable]="editA1"
                   (patchChange)="patchNurseMany($event)"
                 />
-
-                @if (editA1) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('A1–A2 Identification & Baseline Profile', 'a1a2')">
-                      Save
-                    </button>
-                  </div>
-                }
               </div>
             }
 
@@ -520,9 +512,14 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <div class="mb-2 flex items-center justify-between">
                     <h5 class="text-sm font-semibold text-slate-900">A3. Outside dialysis and transfer history</h5>
                     @if (editA3) {
-                      <button type="button" [class]="iconAddBtnCls" title="Add row" (click)="addOutsideDialysisRow()">
-                        <app-icon name="plus" className="h-4 w-4" />
-                      </button>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" [disabled]="nurseForm().outsideDialysis.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeNurseTableRow('outsideDialysis', nurseForm().outsideDialysis.length - 1)">
+                          <app-icon name="minus" className="h-4 w-4" />
+                        </button>
+                        <button type="button" [class]="iconAddBtnCls" title="Add row" aria-label="Add row" (click)="addOutsideDialysisRow()">
+                          <app-icon name="plus" className="h-4 w-4" />
+                        </button>
+                      </div>
                     }
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -535,7 +532,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <th class="px-3 py-2.5">Sessions</th>
                           <th class="px-3 py-2.5">Access</th>
                           <th class="px-3 py-2.5">Record available?</th>
-                          @if (editA3) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
                       <tbody>
@@ -554,13 +550,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                                 <option value="Pending">Pending</option>
                               </select>
                             </td>
-                            @if (editA3) {
-                              <td class="p-2 text-center">
-                                <button type="button" [disabled]="nurseForm().outsideDialysis.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('outsideDialysis', i)">
-                                  <app-icon name="minus" className="h-4 w-4" />
-                                </button>
-                              </td>
-                            }
                           </tr>
                         }
                       </tbody>
@@ -668,9 +657,14 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <div class="mb-2 flex items-center justify-between">
                     <h5 class="text-sm font-semibold text-slate-900">Date of Complication &amp; Details</h5>
                     @if (editA3) {
-                      <button type="button" [class]="iconAddBtnCls" title="Add row" (click)="addDocComplicationRow()">
-                        <app-icon name="plus" className="h-4 w-4" />
-                      </button>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" [disabled]="doctorForm().complicationRecords.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeDocTableRow('complicationRecords', doctorForm().complicationRecords.length - 1)">
+                          <app-icon name="minus" className="h-4 w-4" />
+                        </button>
+                        <button type="button" [class]="iconAddBtnCls" title="Add row" aria-label="Add row" (click)="addDocComplicationRow()">
+                          <app-icon name="plus" className="h-4 w-4" />
+                        </button>
+                      </div>
                     }
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -683,7 +677,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <th class="px-3 py-2.5">Intervention</th>
                           <th class="px-3 py-2.5">Treating Clinician</th>
                           <th class="px-3 py-2.5">Outcome</th>
-                          @if (editA3) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
                       <tbody>
@@ -695,25 +688,12 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.accessEventIntervention, 2)" (ngModelChange)="updateDocTable('complicationRecords', i, 'accessEventIntervention', joinPart(row.accessEventIntervention, 2, $event, 3))" /></td>
                             <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.clinicianOutcome, 0)" (ngModelChange)="updateDocTable('complicationRecords', i, 'clinicianOutcome', joinPart(row.clinicianOutcome, 0, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editA3" [class]="cellCls" [ngModel]="part(row.clinicianOutcome, 1)" (ngModelChange)="updateDocTable('complicationRecords', i, 'clinicianOutcome', joinPart(row.clinicianOutcome, 1, $event, 2))" /></td>
-                            @if (editA3) {
-                              <td class="p-2 text-center">
-                                <button type="button" [disabled]="doctorForm().complicationRecords.length <= 1" [class]="iconRemoveBtnCls" (click)="removeDocTableRow('complicationRecords', i)">
-                                  <app-icon name="minus" className="h-4 w-4" />
-                                </button>
-                              </td>
-                            }
                           </tr>
                         }
                       </tbody>
                     </table>
                   </div>
                 </div>
-
-                @if (editA3) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveA3A5DoctorOnly()">Save</button>
-                  </div>
-                }
               </div>
             }
 
@@ -777,7 +757,10 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <div class="mb-2 flex items-center justify-between">
                     <h5 class="text-sm font-semibold text-slate-900">Prescription Change / Modification Records</h5>
                     @if (editDoc) {
-                      <button type="button" [class]="iconAddBtnCls" title="Add row" (click)="addDocChangeRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" [disabled]="doctorForm().prescriptionChanges.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeDocTableRow('prescriptionChanges', doctorForm().prescriptionChanges.length - 1)"><app-icon name="minus" className="h-4 w-4" /></button>
+                        <button type="button" [class]="iconAddBtnCls" title="Add row" aria-label="Add row" (click)="addDocChangeRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      </div>
                     }
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -790,7 +773,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <th class="px-3 py-2.5">New order</th>
                           <th class="px-3 py-2.5">Authorized prescriber</th>
                           <th class="px-3 py-2.5">Reg no.</th>
-                          @if (editDoc) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
                       <tbody>
@@ -802,11 +784,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="row.newOrder" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'newOrder', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="part(row.authorizedPrescriberRegNo, 0)" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'authorizedPrescriberRegNo', joinPart(row.authorizedPrescriberRegNo, 0, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editDoc" [class]="cellCls" [ngModel]="part(row.authorizedPrescriberRegNo, 1)" (ngModelChange)="updateDocTable('prescriptionChanges', i, 'authorizedPrescriberRegNo', joinPart(row.authorizedPrescriberRegNo, 1, $event, 2))" /></td>
-                            @if (editDoc) {
-                              <td class="p-2 text-center">
-                                <button type="button" [disabled]="doctorForm().prescriptionChanges.length <= 1" [class]="iconRemoveBtnCls" (click)="removeDocTableRow('prescriptionChanges', i)"><app-icon name="minus" className="h-4 w-4" /></button>
-                              </td>
-                            }
                           </tr>
                         }
                       </tbody>
@@ -930,14 +907,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <label [class]="labelCls">Specific instruction and next due date <textarea rows="2" [disabled]="!editDoc" [class]="areaCls" [ngModel]="doctorForm().d3SpecificInstructionNextDue" (ngModelChange)="patchDoctor('d3SpecificInstructionNextDue', $event)"></textarea></label>
                   </div>
                 </div>
-
-                @if (editDoc) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveDoctorSections('A6–A8, HCV Chronology & D3 Advisory')">
-                      Save
-                    </button>
-                  </div>
-                }
               </div>
             }
 
@@ -969,11 +938,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     </tbody>
                   </table>
                 </div>
-                @if (editE1) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E1 Patient Care & Counselling', 'e1')">Save</button>
-                  </div>
-                }
               </div>
             }
 
@@ -984,7 +948,10 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 <div class="flex items-center justify-between">
                   <p class="text-xs text-slate-600">Every month — record &quot;Nil&quot; if no sessions were missed.</p>
                   @if (editE2) {
-                    <button type="button" [class]="iconAddBtnCls" title="Add row" (click)="addDeviationRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" [disabled]="nurseForm().attendanceDeviations.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeNurseTableRow('attendanceDeviations', nurseForm().attendanceDeviations.length - 1)"><app-icon name="minus" className="h-4 w-4" /></button>
+                      <button type="button" [class]="iconAddBtnCls" title="Add row" aria-label="Add row" (click)="addDeviationRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                    </div>
                   }
                 </div>
                 <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -998,7 +965,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                         <th class="px-3 py-2.5">Patient Contacted</th>
                         <th class="px-3 py-2.5">Medical Decision</th>
                         <th class="px-3 py-2.5">New Date</th>
-                        @if (editE2) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                       </tr>
                     </thead>
                     <tbody>
@@ -1011,21 +977,11 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.reasonContacted, 1)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'reasonContacted', joinPart(row.reasonContacted, 1, $event, 2))" /></td>
                           <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.medicalDecisionDate, 0)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'medicalDecisionDate', joinPart(row.medicalDecisionDate, 0, $event, 2))" /></td>
                           <td class="p-2"><input [disabled]="!editE2" [class]="cellCls" [ngModel]="part(row.medicalDecisionDate, 1)" (ngModelChange)="updateNurseTable('attendanceDeviations', i, 'medicalDecisionDate', joinPart(row.medicalDecisionDate, 1, $event, 2))" /></td>
-                          @if (editE2) {
-                            <td class="p-2 text-center">
-                              <button type="button" [disabled]="nurseForm().attendanceDeviations.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('attendanceDeviations', i)"><app-icon name="minus" className="h-4 w-4" /></button>
-                            </td>
-                          }
                         </tr>
                       }
                     </tbody>
                   </table>
                 </div>
-                @if (editE2) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E2 Missed Dialysis Deviations', 'e2')">Save</button>
-                  </div>
-                }
               </div>
             }
 
@@ -1037,7 +993,10 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   <div class="mb-2 flex items-center justify-between">
                     <h5 class="text-sm font-semibold text-slate-900">E3. Patient-level CAPA linkage</h5>
                     @if (editE3) {
-                      <button type="button" [class]="iconAddBtnCls" title="Add CAPA row" (click)="addCapaRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" [disabled]="nurseForm().capaLinkage.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeNurseTableRow('capaLinkage', nurseForm().capaLinkage.length - 1)"><app-icon name="minus" className="h-4 w-4" /></button>
+                        <button type="button" [class]="iconAddBtnCls" title="Add CAPA row" aria-label="Add CAPA row" (click)="addCapaRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      </div>
                     }
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -1049,7 +1008,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <th class="px-3 py-2.5">Due Date</th>
                           <th class="px-3 py-2.5">Owner</th>
                           <th class="px-3 py-2.5">Verified Closure Evidence</th>
-                          @if (editE3) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
                       <tbody>
@@ -1060,21 +1018,11 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="part(row.actionDueDate, 1)" (ngModelChange)="updateNurseTable('capaLinkage', i, 'actionDueDate', joinPart(row.actionDueDate, 1, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="row.owner" (ngModelChange)="updateNurseTable('capaLinkage', i, 'owner', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editE3" [class]="cellCls" [ngModel]="row.closureEvidence" (ngModelChange)="updateNurseTable('capaLinkage', i, 'closureEvidence', $event)" /></td>
-                            @if (editE3) {
-                              <td class="p-2 text-center">
-                                <button type="button" [disabled]="nurseForm().capaLinkage.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('capaLinkage', i)"><app-icon name="minus" className="h-4 w-4" /></button>
-                              </td>
-                            }
                           </tr>
                         }
                       </tbody>
                     </table>
                   </div>
-                  @if (editE3) {
-                    <div class="mt-3 flex justify-end">
-                      <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('E3 CAPA Linkage', 'e3')">Save</button>
-                    </div>
-                  }
                 </div>
 
                 <div>
@@ -1153,12 +1101,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <label [class]="labelCls">Next due date <input type="date" [disabled]="!editPre" [class]="fieldCls" [ngModel]="nurseForm().nextDueDate" (ngModelChange)="patchNurse('nextDueDate', $event)" /></label>
                   </div>
                 </div>
-
-                @if (editPre) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('Pre-Dialysis Nursing Assessment', 'preDialysis')">Save</button>
-                  </div>
-                }
               </div>
             }
 
@@ -1195,12 +1137,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <label [class]="labelCls">Catheter <input [disabled]="!editTech" [class]="fieldCls" [ngModel]="techForm().catheter" (ngModelChange)="patchTech('catheter', $event)" /></label>
                   </div>
                 </div>
-
-                @if (editTech) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveTechSection('Prescribed Treatment & Equipment')">Save</button>
-                  </div>
-                }
               </div>
             }
 
@@ -1239,11 +1175,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     </tbody>
                   </table>
                 </div>
-                @if (editPreUse) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveTechSection('Pre-Use Verification')">Save</button>
-                  </div>
-                }
               </div>
             }
 
@@ -1261,13 +1192,16 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <p class="text-xs text-slate-600">Assigned: Technician (opens on Start Dialysis)</p>
                     </div>
                     @if (editIntraObs) {
-                      <button type="button" [class]="iconAddBtnCls" title="Add row" (click)="addIntraRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" [disabled]="nurseForm().intradialyticRows.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeNurseTableRow('intradialyticRows', nurseForm().intradialyticRows.length - 1)"><app-icon name="minus" className="h-4 w-4" /></button>
+                        <button type="button" [class]="iconAddBtnCls" title="Add row" aria-label="Add row" (click)="addIntraRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      </div>
                     }
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                     <table class="w-full min-w-[600px] text-left text-sm">
                       <thead class="bg-[#f8f5f7] text-xs font-semibold text-slate-600">
-                        <tr><th class="px-3 py-2.5">Time</th><th class="px-3 py-2.5">BP</th><th class="px-3 py-2.5">PR</th><th class="px-3 py-2.5">RR</th><th class="px-3 py-2.5">SpO₂</th>@if (editIntraObs) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }</tr>
+                        <tr><th class="px-3 py-2.5">Time</th><th class="px-3 py-2.5">BP</th><th class="px-3 py-2.5">PR</th><th class="px-3 py-2.5">RR</th><th class="px-3 py-2.5">SpO₂</th></tr>
                       </thead>
                       <tbody>
                         @for (row of nurseForm().intradialyticRows; track $index; let i = $index) {
@@ -1277,9 +1211,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="p-2"><input [disabled]="!editIntraObs" [class]="cellCls" [ngModel]="row.pr" (ngModelChange)="updateNurseTable('intradialyticRows', i, 'pr', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editIntraObs" [class]="cellCls" [ngModel]="row.rr" (ngModelChange)="updateNurseTable('intradialyticRows', i, 'rr', $event)" /></td>
                             <td class="p-2"><input [disabled]="!editIntraObs" [class]="cellCls" [ngModel]="row.spo2" (ngModelChange)="updateNurseTable('intradialyticRows', i, 'spo2', $event)" /></td>
-                            @if (editIntraObs) {
-                              <td class="p-2 text-center"><button type="button" [disabled]="nurseForm().intradialyticRows.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('intradialyticRows', i)"><app-icon name="minus" className="h-4 w-4" /></button></td>
-                            }
                           </tr>
                         }
                       </tbody>
@@ -1294,7 +1225,10 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <p class="text-xs text-slate-600">Assigned: Nurse</p>
                     </div>
                     @if (editMeds) {
-                      <button type="button" [class]="iconAddBtnCls" title="Add row" (click)="addMedRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" [disabled]="nurseForm().medicationRows.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeNurseTableRow('medicationRows', nurseForm().medicationRows.length - 1)"><app-icon name="minus" className="h-4 w-4" /></button>
+                        <button type="button" [class]="iconAddBtnCls" title="Add row" aria-label="Add row" (click)="addMedRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      </div>
                     }
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -1308,7 +1242,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <th class="px-3 py-2.5">Order ref</th>
                           <th class="px-3 py-2.5">Administered by</th>
                           <th class="px-3 py-2.5">Sign</th>
-                          @if (editMeds) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
                       <tbody>
@@ -1321,9 +1254,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.routeOrderRef, 2)" (ngModelChange)="updateNurseTable('medicationRows', i, 'routeOrderRef', joinPart(row.routeOrderRef, 2, $event, 3))" /></td>
                             <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.administeredBy, 0)" (ngModelChange)="updateNurseTable('medicationRows', i, 'administeredBy', joinPart(row.administeredBy, 0, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editMeds" [class]="cellCls" [ngModel]="part(row.administeredBy, 1)" (ngModelChange)="updateNurseTable('medicationRows', i, 'administeredBy', joinPart(row.administeredBy, 1, $event, 2))" /></td>
-                            @if (editMeds) {
-                              <td class="p-2 text-center"><button type="button" [disabled]="nurseForm().medicationRows.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('medicationRows', i)"><app-icon name="minus" className="h-4 w-4" /></button></td>
-                            }
                           </tr>
                         }
                       </tbody>
@@ -1338,7 +1268,10 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <p class="text-xs text-slate-600">Assigned: Both Nurse &amp; Technician (either can fill)</p>
                     </div>
                     @if (editComps) {
-                      <button type="button" [class]="iconAddBtnCls" title="Add row" (click)="addCompEscalationRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" [disabled]="nurseForm().complicationRows.length <= 1" [class]="iconRemoveBtnCls + ' disabled:cursor-not-allowed disabled:opacity-40'" title="Remove last row" aria-label="Remove last row" (click)="removeNurseTableRow('complicationRows', nurseForm().complicationRows.length - 1)"><app-icon name="minus" className="h-4 w-4" /></button>
+                        <button type="button" [class]="iconAddBtnCls" title="Add row" aria-label="Add row" (click)="addCompEscalationRow()"><app-icon name="plus" className="h-4 w-4" /></button>
+                      </div>
                     }
                   </div>
                   <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -1350,7 +1283,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <th class="px-3 py-2.5">Response</th>
                           <th class="px-3 py-2.5">Medical contact time</th>
                           <th class="px-3 py-2.5">Doctor instruction and clinical outcome</th>
-                          @if (editComps) { <th class="w-12 px-2 py-2.5 text-center">Del</th> }
                         </tr>
                       </thead>
                       <tbody>
@@ -1361,23 +1293,12 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="part(row.responseContactTime, 0)" (ngModelChange)="updateNurseTable('complicationRows', i, 'responseContactTime', joinPart(row.responseContactTime, 0, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="part(row.responseContactTime, 1)" (ngModelChange)="updateNurseTable('complicationRows', i, 'responseContactTime', joinPart(row.responseContactTime, 1, $event, 2))" /></td>
                             <td class="p-2"><input [disabled]="!editComps" [class]="cellCls" [ngModel]="row.doctorInstructionOutcome" (ngModelChange)="updateNurseTable('complicationRows', i, 'doctorInstructionOutcome', $event)" /></td>
-                            @if (editComps) {
-                              <td class="p-2 text-center"><button type="button" [disabled]="nurseForm().complicationRows.length <= 1" [class]="iconRemoveBtnCls" (click)="removeNurseTableRow('complicationRows', i)"><app-icon name="minus" className="h-4 w-4" /></button></td>
-                            }
                           </tr>
                         }
                       </tbody>
                     </table>
                   </div>
                 </div>
-
-                @if (editIntraObs || editMeds || editComps) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="primaryCls" (click)="saveCaseSheetNurseSlice('Intradialytic Record', 'intradialytic')">
-                      Save
-                    </button>
-                  </div>
-                }
               </div>
             }
 
@@ -1469,14 +1390,6 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   </div>
                 </div>
 
-                @if (editPost) {
-                  <div class="flex justify-end">
-                    <button type="button" [class]="greenCls" (click)="saveCaseSheetNurseSlice('Post-Dialysis Assessment & Discharge Criteria', 'postDialysis')">
-                      Save
-                    </button>
-                  </div>
-                }
-
                 <div [class]="subCardCls">
                   <div class="flex items-center justify-between">
                     <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Auto-Fetched Session Sign-Off</h5>
@@ -1543,7 +1456,15 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                   Submit
                 </button>
               }
-              @if (hasNextSection()) {
+              @if (canSaveActiveSection() && hasNextSection()) {
+                <button type="button" [class]="primaryCls" (click)="saveAndNext()">
+                  Save and Next<app-icon name="arrow" className="h-4 w-4" />
+                </button>
+              } @else if (canSaveActiveSection()) {
+                <button type="button" [class]="primaryCls" (click)="saveCurrentSection()">
+                  Save
+                </button>
+              } @else if (hasNextSection()) {
                 <button type="button" [class]="btnCls" [disabled]="!canAdvanceNext()" (click)="stepSection(1)">
                   Next<app-icon name="arrow" className="h-4 w-4" />
                 </button>
@@ -2068,6 +1989,77 @@ export class PatientFormsWorkspaceComponent {
       }
     }
     return '';
+  }
+
+  canSaveActiveSection(): boolean {
+    const sec = this.activeSection();
+    if (sec === 'daily_intradialytic') {
+      return this.canEditIntraObservations() || this.canEditMeds() || this.canEditComplications();
+    }
+    if (
+      sec === 'cs_a1a2' ||
+      sec === 'cs_a3a5' ||
+      sec === 'cs_a6a8' ||
+      sec === 'cs_e1' ||
+      sec === 'cs_e2' ||
+      sec === 'cs_e3' ||
+      sec === 'daily_pre' ||
+      sec === 'daily_tech_equip' ||
+      sec === 'daily_preuse' ||
+      sec === 'daily_post'
+    ) {
+      return this.canEditSection(sec);
+    }
+    return false;
+  }
+
+  saveCurrentSection(): void {
+    switch (this.activeSection()) {
+      case 'cs_a1a2':
+        this.saveCaseSheetNurseSlice('A1–A2 Identification & Baseline Profile', 'a1a2');
+        break;
+      case 'cs_a3a5':
+        this.saveA3A5DoctorOnly();
+        break;
+      case 'cs_a6a8':
+        this.saveDoctorSections('A6–A8, HCV Chronology & D3 Advisory');
+        break;
+      case 'cs_e1':
+        this.saveCaseSheetNurseSlice('E1 Patient Care & Counselling', 'e1');
+        break;
+      case 'cs_e2':
+        this.saveCaseSheetNurseSlice('E2 Missed Dialysis Deviations', 'e2');
+        break;
+      case 'cs_e3':
+        this.saveCaseSheetNurseSlice('E3 CAPA Linkage', 'e3');
+        break;
+      case 'daily_pre':
+        this.saveCaseSheetNurseSlice('Pre-Dialysis Nursing Assessment', 'preDialysis');
+        break;
+      case 'daily_tech_equip':
+        this.saveTechSection('Prescribed Treatment & Equipment');
+        break;
+      case 'daily_preuse':
+        this.saveTechSection('Pre-Use Verification');
+        break;
+      case 'daily_intradialytic':
+        this.saveCaseSheetNurseSlice('Intradialytic Record', 'intradialytic');
+        break;
+      case 'daily_post':
+        this.saveCaseSheetNurseSlice('Post-Dialysis Assessment & Discharge Criteria', 'postDialysis');
+        break;
+    }
+  }
+
+  saveAndNext(): void {
+    this.saveCurrentSection();
+    if (!this.hasNextSection()) return;
+    if (this.canAdvanceNext()) {
+      this.stepSection(1);
+    } else {
+      const msg = this.nextSectionBlockedMessage();
+      if (msg) this.saveError.set(msg);
+    }
   }
 
   stepSection(delta: number): void {
