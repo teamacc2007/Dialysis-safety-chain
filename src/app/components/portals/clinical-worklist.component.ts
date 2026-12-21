@@ -886,7 +886,8 @@ export class ClinicalWorklistComponent {
       if (f === 'Total Cases') {
         return this.actionRows();
       }
-      return this.actionRows().filter(p => p.status === f);
+      const targetStatus = f === 'Pending' ? 'Pending Schedule' : f;
+      return this.actionRows().filter(p => p.status === targetStatus);
     }
     const df = this.doctorFilter();
     if (df === 'Total Assigned') return this.doctorRows();
@@ -898,7 +899,7 @@ export class ClinicalWorklistComponent {
       const rows = this.actionRows();
       return [
         { label: 'Total Cases', count: rows.length, icon: 'log' },
-        { label: 'Pending Schedule', count: rows.filter(p => p.status === 'Pending Schedule').length, icon: 'calendar' },
+        { label: 'Pending', count: rows.filter(p => p.status === 'Pending Schedule').length, icon: 'calendar' },
         { label: 'Awaiting Reports', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'shield' },
       ];
     }
